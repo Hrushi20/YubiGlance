@@ -10,23 +10,37 @@ use ykman::types::YubiKeyDevice;
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
 
 #[tauri::command]
-fn scan_yubikey(fido_pin: Option<String>) -> Option<YubiKeyDevice> {
-    ykman::scan_connected_device(fido_pin.as_deref())
+async fn scan_yubikey(fido_pin: Option<String>) -> Option<YubiKeyDevice> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ykman::scan_connected_device(fido_pin.as_deref())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
-fn toggle_otp_interface(enabled: bool) -> bool {
-    ykman::set_otp_usb_interface(enabled)
+async fn toggle_otp_interface(enabled: bool) -> bool {
+    tauri::async_runtime::spawn_blocking(move || ykman::set_otp_usb_interface(enabled))
+        .await
+        .unwrap_or(false)
 }
 
 #[tauri::command]
-fn delete_passkey(credential_id: String, fido_pin: String) -> bool {
-    ykman::delete_fido_passkey(&credential_id, &fido_pin)
+async fn delete_passkey(credential_id: String, fido_pin: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        ykman::delete_fido_passkey(&credential_id, &fido_pin)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 #[tauri::command]
-fn fetch_oath_touch_code(label: String) -> Option<String> {
-    ykman::fetch_oath_touch_code(&label)
+async fn fetch_oath_touch_code(label: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || ykman::fetch_oath_touch_code(&label))
+        .await
+        .ok()
+        .flatten()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

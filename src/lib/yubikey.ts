@@ -16,7 +16,17 @@ export function isTauriRuntime(): boolean {
 export function getTestServerUrl(): string | null {
   if (typeof window === "undefined") return null;
   const param = new URLSearchParams(window.location.search).get("testServer");
-  return param || null;
+  if (!param) return null;
+  try {
+    const parsed = new URL(param);
+    // Security: restrict test-server bridge strictly to loopback
+    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
 }
 
 function createTauriAdapter(): YubiKeyAdapter {
@@ -64,8 +74,11 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
     mode: "test-server",
     async scan(fidoPin?: string) {
       try {
-        const qs = fidoPin ? `?pin=${encodeURIComponent(fidoPin)}` : "";
-        const res = await fetch(`${cleanBase}/api/scan${qs}`);
+        const res = await fetch(`${cleanBase}/api/scan`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fidoPin: fidoPin ?? null }),
+        });
         if (!res.ok) return null;
         const data = (await res.json()) as { device: YubiKeyDevice | null };
         return data.device;

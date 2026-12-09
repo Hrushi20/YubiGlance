@@ -255,8 +255,22 @@ function readJsonBody(req) {
   });
 }
 
+function isLoopbackOrigin(origin) {
+  if (!origin) return false;
+  try {
+    const u = new URL(origin);
+    return u.hostname === "127.0.0.1" || u.hostname === "localhost";
+  } catch {
+    return false;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = req.headers.origin;
+  if (isLoopbackOrigin(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
@@ -281,9 +295,9 @@ const server = http.createServer(async (req, res) => {
     return send(200, { ok: true });
   }
 
-  if (url.pathname === "/api/scan" && req.method === "GET") {
-    const pin = url.searchParams.get("pin") || undefined;
-    return send(200, { device: scanDevice(pin) });
+  if (url.pathname === "/api/scan" && req.method === "POST") {
+    const { fidoPin } = await readJsonBody(req);
+    return send(200, { device: scanDevice(fidoPin || undefined) });
   }
 
   if (url.pathname === "/api/toggle-otp" && req.method === "POST") {
