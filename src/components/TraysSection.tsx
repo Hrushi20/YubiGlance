@@ -22,11 +22,12 @@ interface Props {
   openTray: TrayId;
   onToggleTray: (tray: TrayId) => void;
   pinUnlocked: boolean;
-  onUnlockPin: () => void;
+  onUnlockPin: (pin?: string) => void;
   secondsLeft: number;
   epochStep: number;
   copiedId: string | null;
   onCopyCode: (id: string, code: string) => void;
+  onRequestTouchCode?: (id: string, label: string) => Promise<string | null>;
   onDeletePasskey: (passkeyId: string) => void;
 }
 
@@ -43,13 +44,13 @@ export function TraysSection({
   epochStep,
   copiedId,
   onCopyCode,
+  onRequestTouchCode,
   onDeletePasskey,
 }: Props) {
   const [query, setQuery] = useState("");
+  const [pinInput, setPinInput] = useState("");
   const [exported, setExported] = useState(false);
-  const [unlockedTouchIds, setUnlockedTouchIds] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [touchCodes, setTouchCodes] = useState<Record<string, string>>({});
 
   const missingCount = backupDiff
     ? backupDiff.missingPasskeys.length + backupDiff.missingOath.length
@@ -109,22 +110,36 @@ export function TraysSection({
               </div>
               <div className="mac-scroll max-h-[144px] space-y-0.5 overflow-y-auto">
                 {filteredOath.map((item) => {
-                  const liveCode = isSimulator
-                    ? rotateMockCode(item.code, epochStep)
-                    : item.code;
-                  const locked =
-                    item.requiresTouch && !unlockedTouchIds.has(item.id);
+                  const fetched = touchCodes[item.id];
+                  const liveCode = fetched
+                    ? fetched
+                    : isSimulator
+                      ? rotateMockCode(item.code, epochStep)
+                      : item.code;
+                  const locked = item.requiresTouch && !fetched;
                   const copied = copiedId === item.id;
 
                   return (
                     <button
                       type="button"
                       key={item.id}
-                      onClick={() =>
-                        locked
-                          ? setUnlockedTouchIds((s) => new Set(s).add(item.id))
-                          : onCopyCode(item.id, liveCode)
-                      }
+                      onClick={async () => {
+                        if (locked) {
+                          const label = item.account
+                            ? `${item.issuer}:${item.account}`
+                            : item.issuer;
+                          const realCode = onRequestTouchCode
+                            ? await onRequestTouchCode(item.id, label)
+                            : null;
+                          setTouchCodes((prev) => ({
+                            ...prev,
+                            [item.id]:
+                              realCode ?? rotateMockCode(item.code, epochStep),
+                          }));
+                        } else {
+                          onCopyCode(item.id, liveCode);
+                        }
+                      }}
                       className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-[var(--mac-row-hover)] transition-colors cursor-pointer"
                     >
                       <span className="flex min-w-0 items-center gap-1.5 truncate text-[12px] font-medium text-[var(--mac-text-1)]">
@@ -193,10 +208,20 @@ export function TraysSection({
           {openTray === "passkeys" && (
             <div className="mac-scroll max-h-[144px] border-t border-[var(--mac-separator)] px-2 py-1.5 overflow-y-auto">
               {!pinUnlocked ? (
-                <div className="py-3 text-center">
+                <div className="flex flex-col items-center gap-2 py-2.5">
+                  {!isSimulator && (
+                    <input
+                      type="password"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="FIDO2 PIN"
+                      className="w-40 rounded-md px-2.5 py-1 text-center font-mono text-[11.5px] text-[var(--mac-text-1)] placeholder:text-[var(--mac-text-3)] focus:outline-none"
+                      style={{ background: "var(--mac-input-bg)" }}
+                    />
+                  )}
                   <button
                     type="button"
-                    onClick={onUnlockPin}
+                    onClick={() => onUnlockPin(pinInput || undefined)}
                     className="rounded-lg px-3 py-1 text-[11px] font-medium text-white cursor-pointer"
                     style={{ background: "var(--mac-accent)" }}
                   >

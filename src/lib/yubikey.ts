@@ -1,42 +1,122 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { BackupDiffResult, YubiKeyDevice } from "../types/yubikey";
 
+export interface YubiKeyAdapter {
+  mode: "tauri" | "test-server";
+  scan(fidoPin?: string): Promise<YubiKeyDevice | null>;
+  toggleOtp(enabled: boolean): Promise<boolean>;
+  deletePasskey(credentialId: string, fidoPin: string): Promise<boolean>;
+  fetchTouchCode(label: string): Promise<string | null>;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-export async function scanRealYubiKey(
-  fidoPin?: string,
-): Promise<YubiKeyDevice | null> {
-  if (!isTauriRuntime()) return null;
-  try {
-    return await invoke<YubiKeyDevice | null>("scan_yubikey", {
-      fidoPin: fidoPin ?? null,
-    });
-  } catch {
-    return null;
-  }
+export function getTestServerUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const param = new URLSearchParams(window.location.search).get("testServer");
+  return param || null;
 }
 
-export async function toggleRealOtpInterface(enabled: boolean): Promise<boolean> {
-  if (!isTauriRuntime()) return enabled;
-  try {
-    return await invoke<boolean>("toggle_otp_interface", { enabled });
-  } catch {
-    return enabled;
-  }
+function createTauriAdapter(): YubiKeyAdapter {
+  return {
+    mode: "tauri",
+    async scan(fidoPin?: string) {
+      try {
+        return await invoke<YubiKeyDevice | null>("scan_yubikey", {
+          fidoPin: fidoPin ?? null,
+        });
+      } catch {
+        return null;
+      }
+    },
+    async toggleOtp(enabled: boolean) {
+      try {
+        return await invoke<boolean>("toggle_otp_interface", { enabled });
+      } catch {
+        return false;
+      }
+    },
+    async deletePasskey(credentialId: string, fidoPin: string) {
+      try {
+        return await invoke<boolean>("delete_passkey", {
+          credentialId,
+          fidoPin,
+        });
+      } catch {
+        return false;
+      }
+    },
+    async fetchTouchCode() {
+      return null;
+    },
+  };
 }
 
-export async function deleteRealPasskey(
-  credentialId: string,
-  fidoPin: string,
-): Promise<boolean> {
-  if (!isTauriRuntime()) return true;
-  try {
-    return await invoke<boolean>("delete_passkey", { credentialId, fidoPin });
-  } catch {
-    return false;
-  }
+function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  return {
+    mode: "test-server",
+    async scan(fidoPin?: string) {
+      try {
+        const qs = fidoPin ? `?pin=${encodeURIComponent(fidoPin)}` : "";
+        const res = await fetch(`${cleanBase}/api/scan${qs}`);
+        if (!res.ok) return null;
+        const data = (await res.json()) as { device: YubiKeyDevice | null };
+        return data.device;
+      } catch {
+        return null;
+      }
+    },
+    async toggleOtp(enabled: boolean) {
+      try {
+        const res = await fetch(`${cleanBase}/api/toggle-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        const data = (await res.json()) as { ok: boolean };
+        return Boolean(data.ok);
+      } catch {
+        return false;
+      }
+    },
+    async deletePasskey(credentialId: string, fidoPin: string) {
+      try {
+        const res = await fetch(`${cleanBase}/api/delete-passkey`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ credentialId, fidoPin }),
+        });
+        const data = (await res.json()) as { ok: boolean };
+        return Boolean(data.ok);
+      } catch {
+        return false;
+      }
+    },
+    async fetchTouchCode(label: string) {
+      try {
+        const res = await fetch(`${cleanBase}/api/oath-touch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label }),
+        });
+        const data = (await res.json()) as { code: string | null };
+        return data.code;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+/** Returns a real hardware adapter (Tauri or Test-Server), or null for Simulator Mode. */
+export function resolveHardwareAdapter(): YubiKeyAdapter | null {
+  if (isTauriRuntime()) return createTauriAdapter();
+  const testServerUrl = getTestServerUrl();
+  if (testServerUrl) return createTestServerAdapter(testServerUrl);
+  return null;
 }
 
 export function computeBackupDiff(

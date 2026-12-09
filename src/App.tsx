@@ -1,20 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { KeyRound, Shield, Wifi } from "lucide-react";
 import { MOCK_KEYS, SIMULATOR_PRESETS } from "./data/mockKeys";
 import {
   computeBackupDiff,
   isTauriRuntime,
-  scanRealYubiKey,
-  toggleRealOtpInterface,
+  resolveHardwareAdapter,
 } from "./lib/yubikey";
 import type { YubiKeyDevice } from "./types/yubikey";
 import { ControlCenterPopover } from "./components/ControlCenterPopover";
 
 export default function App() {
   const inTauri = isTauriRuntime();
+  const hardwareAdapter = useMemo(() => resolveHardwareAdapter(), []);
+  const isSimulator = !hardwareAdapter;
+
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [popoverOpen, setPopoverOpen] = useState(true);
   const [simulatorKey, setSimulatorKey] = useState<string>("5c-nfc");
+  const [fidoPin, setFidoPin] = useState<string | undefined>(undefined);
   const [vaultMap, setVaultMap] = useState<Record<string, YubiKeyDevice>>(() =>
     structuredClone(MOCK_KEYS),
   );
@@ -24,42 +27,41 @@ export default function App() {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
-  useEffect(() => {
-    if (!inTauri) return;
-    let active = true;
-    const poll = async () => {
-      const found = await scanRealYubiKey();
-      if (active) setRealDevice(found);
-    };
-    poll();
-    const id = setInterval(poll, 3000);
-    return () => {
-      active = false;
-      clearInterval(id);
-    };
-  }, [inTauri]);
+  const refreshHardware = useCallback(
+    async (pinOverride?: string) => {
+      if (!hardwareAdapter) return;
+      const found = await hardwareAdapter.scan(pinOverride ?? fidoPin);
+      setRealDevice(found);
+    },
+    [hardwareAdapter, fidoPin],
+  );
 
-  const isSimulator = !inTauri || !realDevice;
-  const activeDevice: YubiKeyDevice | null =
-    inTauri && realDevice
-      ? realDevice
-      : simulatorKey === "unplugged"
-        ? null
-        : (vaultMap[simulatorKey] ?? null);
+  useEffect(() => {
+    if (!hardwareAdapter) return;
+    refreshHardware();
+    const id = setInterval(() => refreshHardware(), 3000);
+    return () => clearInterval(id);
+  }, [hardwareAdapter, refreshHardware]);
+
+  const activeDevice: YubiKeyDevice | null = hardwareAdapter
+    ? realDevice
+    : simulatorKey === "unplugged"
+      ? null
+      : (vaultMap[simulatorKey] ?? null);
 
   const vaultDevices = useMemo(() => Object.values(vaultMap), [vaultMap]);
 
   const backupDiff = useMemo(() => {
-    const primary = vaultMap["5c-nfc"];
+    const primary = hardwareAdapter ? realDevice : vaultMap["5c-nfc"];
     const backup = vaultMap["5c-nano"];
     if (!primary || !backup) return null;
     return computeBackupDiff(primary, backup);
-  }, [vaultMap]);
+  }, [hardwareAdapter, realDevice, vaultMap]);
 
   const handleToggleOtpGuard = async (otpUsbEnabled: boolean) => {
-    if (inTauri && realDevice) {
-      await toggleRealOtpInterface(otpUsbEnabled);
-      setRealDevice({ ...realDevice, otpUsbEnabled });
+    if (hardwareAdapter && realDevice) {
+      const ok = await hardwareAdapter.toggleOtp(otpUsbEnabled);
+      if (ok) await refreshHardware();
       return;
     }
     if (!activeDevice) return;
@@ -72,13 +74,23 @@ export default function App() {
     }));
   };
 
-  const handleDeletePasskey = (passkeyId: string) => {
+  const handleUnlockFidoPin = async (pin?: string) => {
+    if (!hardwareAdapter || !pin) return;
+    setFidoPin(pin);
+    await refreshHardware(pin);
+  };
+
+  const handleRequestTouchCode = async (_id: string, label: string) => {
+    if (!hardwareAdapter) return null;
+    return hardwareAdapter.fetchTouchCode(label);
+  };
+
+  const handleDeletePasskey = async (passkeyId: string) => {
     if (!activeDevice) return;
-    if (inTauri && realDevice) {
-      setRealDevice({
-        ...realDevice,
-        passkeys: realDevice.passkeys.filter((p) => p.id !== passkeyId),
-      });
+    if (hardwareAdapter && realDevice) {
+      if (!fidoPin) return;
+      const ok = await hardwareAdapter.deletePasskey(passkeyId, fidoPin);
+      if (ok) await refreshHardware(fidoPin);
       return;
     }
     setVaultMap((prev) => {
@@ -116,6 +128,8 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         onToggleOtpGuard={handleToggleOtpGuard}
+        onUnlockFidoPin={handleUnlockFidoPin}
+        onRequestTouchCode={handleRequestTouchCode}
         onDeletePasskey={handleDeletePasskey}
       />
     </div>
@@ -140,7 +154,6 @@ export default function App() {
           borderBottom: "0.5px solid var(--mac-popover-border)",
         }}
       >
-        {/* Left: Apple + App menus */}
         <div className="flex items-center gap-4 font-medium">
           <span className="text-[14px]"></span>
           <span className="font-semibold">Finder</span>
@@ -171,9 +184,10 @@ export default function App() {
           />
         </div>
 
-        {/* Right: Live Telemetry Menu Bar Icon (Click to Toggle Anchored Popover) */}
+        {/* Right: Live Telemetry Menu Bar Icon */}
         <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={() => setPopoverOpen((o) => !o)}
             className="flex items-center gap-1.5 rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer"
             style={{
@@ -211,30 +225,32 @@ export default function App() {
         )}
       </div>
 
-      {/* Discreet Bottom Simulator Dock for testing models in browser */}
-      <div className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 mac-popover select-none">
-        {SIMULATOR_PRESETS.map((preset) => {
-          const selected = simulatorKey === preset.key;
-          return (
-            <button
-              key={preset.key}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => {
-                setSimulatorKey(preset.key);
-                setPopoverOpen(true);
-              }}
-              className={`whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer select-none focus:outline-none ${
-                selected
-                  ? "bg-[var(--mac-accent)] text-white shadow-sm"
-                  : "bg-transparent text-[var(--mac-text-2)] hover:bg-[var(--mac-row-hover)] hover:text-[var(--mac-text-1)]"
-              }`}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Bottom Simulator Dock (only shown in Simulator Mode, hidden when connected to test-server) */}
+      {isSimulator && (
+        <div className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 mac-popover select-none">
+          {SIMULATOR_PRESETS.map((preset) => {
+            const selected = simulatorKey === preset.key;
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  setSimulatorKey(preset.key);
+                  setPopoverOpen(true);
+                }}
+                className={`whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer select-none focus:outline-none ${
+                  selected
+                    ? "bg-[var(--mac-accent)] text-white shadow-sm"
+                    : "bg-transparent text-[var(--mac-text-2)] hover:bg-[var(--mac-row-hover)] hover:text-[var(--mac-text-1)]"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

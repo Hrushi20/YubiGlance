@@ -15,6 +15,8 @@ interface Props {
   theme: "light" | "dark";
   onToggleTheme: () => void;
   onToggleOtpGuard: (otpUsbEnabled: boolean) => void;
+  onUnlockFidoPin?: (pin?: string) => void;
+  onRequestTouchCode?: (id: string, label: string) => Promise<string | null>;
   onDeletePasskey: (passkeyId: string) => void;
 }
 
@@ -26,10 +28,12 @@ export function ControlCenterPopover({
   theme,
   onToggleTheme,
   onToggleOtpGuard,
+  onUnlockFidoPin,
+  onRequestTouchCode,
   onDeletePasskey,
 }: Props) {
   const [openTray, setOpenTray] = useState<TrayId>("codes");
-  const [pinUnlocked, setPinUnlocked] = useState(true);
+  const [pinUnlocked, setPinUnlocked] = useState(isSimulator);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedSerial, setCopiedSerial] = useState(false);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -228,11 +232,15 @@ export function ControlCenterPopover({
         openTray={openTray}
         onToggleTray={toggleTray}
         pinUnlocked={pinUnlocked}
-        onUnlockPin={() => setPinUnlocked(true)}
+        onUnlockPin={(pin) => {
+          setPinUnlocked(true);
+          onUnlockFidoPin?.(pin);
+        }}
         secondsLeft={secondsLeft}
         epochStep={epochStep}
         copiedId={copiedId}
         onCopyCode={copyCode}
+        onRequestTouchCode={onRequestTouchCode}
         onDeletePasskey={onDeletePasskey}
       />
     </div>

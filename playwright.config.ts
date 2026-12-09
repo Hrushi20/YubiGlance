@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  fullyParallel: true,
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",
@@ -16,10 +16,18 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: "npm run dev",
-    url: "http://127.0.0.1:1420",
-    reuseExistingServer: true,
-    timeout: 30_000,
-  },
+  webServer: [
+    {
+      command: "npm run dev",
+      url: "http://127.0.0.1:1420",
+      reuseExistingServer: true,
+      timeout: 30_000,
+    },
+    {
+      command: "node tests/test-server/server.mjs",
+      url: "http://127.0.0.1:4120/api/health",
+      reuseExistingServer: true,
+      timeout: 15_000,
+    },
+  ],
 });
