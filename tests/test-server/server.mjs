@@ -112,13 +112,20 @@ function parseOathList(output) {
     .map((line, idx) => {
       let label = line;
       let period = 30;
-      const m = line.match(/^(.*?)\s+(\d{2,3})$/);
-      if (m) {
-        const p = Number(m[2]);
+      let isHotp = false;
+
+      const periodMatch = label.match(/^(.*?)\s+(\d{2,3})$/);
+      if (periodMatch) {
+        const p = Number(periodMatch[2]);
         if (p >= 10 && p <= 300) {
-          label = m[1].trim();
+          label = periodMatch[1].trim();
           period = p;
         }
+      }
+      const typeMatch = label.match(/^(.*?)\s+(TOTP|HOTP)$/i);
+      if (typeMatch) {
+        label = typeMatch[1].trim();
+        isHotp = typeMatch[2].toUpperCase() === "HOTP";
       }
       const [issuer, account = ""] = label.split(":");
       return {
@@ -127,7 +134,7 @@ function parseOathList(output) {
         account: account.trim(),
         code: "",
         period,
-        requiresTouch: false,
+        requiresTouch: isHotp,
       };
     });
 }
@@ -137,9 +144,11 @@ function parseOath(output) {
   output.split("\n").forEach((line, idx) => {
     const t = line.trim();
     if (!t) return;
-    const touchMarker = ["[Requires Touch]", "[Touch Credential]"].find((m) =>
-      t.endsWith(m),
-    );
+    const touchMarker = [
+      "[Requires Touch]",
+      "[Touch Credential]",
+      "[HOTP Credential]",
+    ].find((m) => t.endsWith(m));
     const requiresTouch = Boolean(touchMarker);
     let label = t;
     let code = "000000";
@@ -302,7 +311,16 @@ function scanDevice(pin, expectedSerial) {
   let oathAccounts = [];
   let oathPasswordRequired = false;
   if (has("OATH")) {
-    const rawOath = runYkman(["--device", info.serial, "oath", "accounts", "list", "--period"]);
+    const rawOath = runYkman([
+      "--device",
+      info.serial,
+      "oath",
+      "accounts",
+      "list",
+      "--oath-type",
+      "--period",
+      "--show-hidden",
+    ]);
     if (rawOath === null) {
       oathPasswordRequired = true;
     } else {

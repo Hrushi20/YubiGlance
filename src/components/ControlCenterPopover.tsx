@@ -110,15 +110,21 @@ export function ControlCenterPopover({
     onFetchOathCodes,
   ]);
 
+  // Merge live codes onto scanned inventory so HOTP & hidden accounts are never dropped
   const effectiveDevice =
     device && liveOathState && liveOathState.serial === device.serial
       ? {
           ...device,
-          oathAccounts: liveOathState.accounts.map((live) => {
-            const meta = device.oathAccounts.find(
-              (m) => m.issuer === live.issuer && m.account === live.account,
+          oathAccounts: device.oathAccounts.map((meta) => {
+            const live = liveOathState.accounts.find(
+              (l) => l.issuer === meta.issuer && l.account === meta.account,
             );
-            return meta ? { ...live, period: meta.period || 30 } : live;
+            if (!live) return meta;
+            return {
+              ...meta,
+              code: live.code,
+              requiresTouch: meta.requiresTouch || live.requiresTouch,
+            };
           }),
         }
       : device;
@@ -351,8 +357,8 @@ export function ControlCenterPopover({
             setPinUnlocked(true);
           }
         }}
+        nowSec={nowSec}
         secondsLeft={secondsLeft}
-        epochStep={epochStep}
         copiedId={copiedId}
         onCopyCode={copyCode}
         onRequestTouchCode={onRequestTouchCode}

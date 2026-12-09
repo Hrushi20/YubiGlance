@@ -149,10 +149,8 @@ pub fn parse_ykman_info(output: &str) -> Option<ParsedInfo> {
     })
 }
 
-/// Parse `ykman oath accounts list --period` stdout (labels + optional trailing period, no live codes).
-/// Example lines:
-/// `GitHub:dev@acme.io  30`
-/// `EnterpriseVPN:ops   60`
+/// Parse `ykman oath accounts list --oath-type --period --show-hidden` stdout.
+/// Handles labels with optional trailing `TOTP`/`HOTP` and period (e.g. `GitHub:dev  TOTP  30`, `LegacyVPN:ops  HOTP`).
 pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
     output
         .lines()
@@ -162,10 +160,12 @@ pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
             if trimmed.is_empty() {
                 return None;
             }
-            // Extract optional trailing integer period (e.g. `15`, `30`, `60`)
             let mut label_part = trimmed;
             let mut period: u32 = 30;
-            if let Some((left, right)) = trimmed.rsplit_once(char::is_whitespace) {
+            let mut is_hotp = false;
+
+            // Strip optional trailing integer period (e.g. `15`, `30`, `60`)
+            if let Some((left, right)) = label_part.rsplit_once(char::is_whitespace) {
                 if let Ok(p) = right.trim().parse::<u32>() {
                     if (10..=300).contains(&p) {
                         period = p;
@@ -173,6 +173,17 @@ pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
                     }
                 }
             }
+            // Strip optional trailing OATH type (`TOTP` / `HOTP`)
+            if let Some((left, right)) = label_part.rsplit_once(char::is_whitespace) {
+                let token = right.trim();
+                if token.eq_ignore_ascii_case("HOTP") {
+                    is_hotp = true;
+                    label_part = left.trim();
+                } else if token.eq_ignore_ascii_case("TOTP") {
+                    label_part = left.trim();
+                }
+            }
+
             let (issuer, account) = match label_part.split_once(':') {
                 Some((iss, acc)) => (iss.trim().to_string(), acc.trim().to_string()),
                 None => (label_part.to_string(), String::new()),
@@ -183,7 +194,7 @@ pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
                 account,
                 code: String::new(),
                 period,
-                requires_touch: false,
+                requires_touch: is_hotp,
             })
         })
         .collect()
@@ -200,9 +211,13 @@ pub fn parse_oath_codes(output: &str) -> Vec<OathAccount> {
                 return None;
             }
 
-            let touch_suffix = ["[Requires Touch]", "[Touch Credential]"]
-                .into_iter()
-                .find(|s| trimmed.ends_with(s));
+            let touch_suffix = [
+                "[Requires Touch]",
+                "[Touch Credential]",
+                "[HOTP Credential]",
+            ]
+            .into_iter()
+            .find(|s| trimmed.ends_with(s));
             let requires_touch = touch_suffix.is_some();
             let (label_part, code) = if let Some(suffix) = touch_suffix {
                 let lbl = trimmed.strip_suffix(suffix)?.trim();

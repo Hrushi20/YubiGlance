@@ -78,8 +78,14 @@ if (args[0] === "info") {
 
 if (args[0] === "oath" && args[1] === "accounts" && args[2] === "list") {
   const showPeriod = args.includes("--period");
+  const showType = args.includes("--oath-type");
   for (const acc of state.oathAccounts) {
-    console.log(showPeriod ? `${acc.label}  ${acc.period || 30}` : acc.label);
+    const parts = [acc.label];
+    if (showType) parts.push(acc.oathType || "TOTP");
+    if (showPeriod && (acc.oathType || "TOTP") === "TOTP") {
+      parts.push(String(acc.period || 30));
+    }
+    console.log(parts.join("  "));
   }
   process.exit(0);
 }

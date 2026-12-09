@@ -28,8 +28,8 @@ interface Props {
   pinUnlocked: boolean;
   pinError?: string | null;
   onUnlockPin: (pin?: string) => void;
+  nowSec: number;
   secondsLeft: number;
-  epochStep: number;
   copiedId: string | null;
   onCopyCode: (id: string, code: string) => void;
   onRequestTouchCode?: (id: string, label: string) => Promise<string | null>;
@@ -46,8 +46,8 @@ export function TraysSection({
   pinUnlocked,
   pinError,
   onUnlockPin,
+  nowSec,
   secondsLeft,
-  epochStep,
   copiedId,
   onCopyCode,
   onRequestTouchCode,
@@ -57,12 +57,14 @@ export function TraysSection({
   const [pinInput, setPinInput] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [exported, setExported] = useState(false);
-  const [touchCodes, setTouchCodes] = useState<Record<string, string>>({});
+  const [touchCodes, setTouchCodes] = useState<
+    Record<string, { code: string; expiresAt: number }>
+  >({});
 
-  // Expire cached touch-protected 2FA codes on every 30s TOTP rollover or key change
+  // Clear all cached touch codes only when the physical key swaps/disconnects
   useEffect(() => {
     setTouchCodes({});
-  }, [epochStep, device?.id]);
+  }, [device?.serial]);
 
   // Clear pending delete confirmation & PIN input when key, lock state, or tray changes
   useEffect(() => {
@@ -152,11 +154,16 @@ export function TraysSection({
               </div>
               <div className="mac-scroll max-h-[144px] space-y-0.5 overflow-y-auto">
                 {filteredOath.map((item) => {
-                  const fetched = touchCodes[item.id];
+                  const period = item.period || 30;
+                  const itemStep = Math.floor(nowSec / period);
+                  const itemSecondsLeft = period - (nowSec % period);
+                  const cached = touchCodes[item.id];
+                  const fetched =
+                    cached && nowSec < cached.expiresAt ? cached.code : null;
                   const liveCode = fetched
                     ? fetched
                     : isSimulator
-                      ? rotateMockCode(item.code, epochStep)
+                      ? rotateMockCode(item.code, itemStep)
                       : item.code;
                   const locked = item.requiresTouch && !fetched;
                   const copied = copiedId === item.id;
@@ -176,12 +183,13 @@ export function TraysSection({
                           const nextCode =
                             realCode ??
                             (isSimulator
-                              ? rotateMockCode(item.code, epochStep)
+                              ? rotateMockCode(item.code, itemStep)
                               : null);
                           if (nextCode) {
+                            const expiresAt = (itemStep + 1) * period;
                             setTouchCodes((prev) => ({
                               ...prev,
-                              [item.id]: nextCode,
+                              [item.id]: { code: nextCode, expiresAt },
                             }));
                           }
                         } else {
@@ -194,6 +202,11 @@ export function TraysSection({
                         {item.issuer}
                         {item.requiresTouch && (
                           <Fingerprint className="h-3 w-3 shrink-0 text-[var(--mac-text-3)]" />
+                        )}
+                        {period !== 30 && (
+                          <span className="font-mono text-[9.5px] tabular-nums text-[var(--mac-text-3)]">
+                            {itemSecondsLeft}s
+                          </span>
                         )}
                       </span>
                       {locked ? (

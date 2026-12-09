@@ -131,7 +131,16 @@ pub fn scan_connected_device(
     // If `oath accounts list` fails (e.g. OATH password-protected), surface
     // `oath_password_required = true` instead of silently showing 0 accounts.
     let (oath_accounts, oath_password_required) = if supports_oath {
-        match run_ykman(&["--device", serial, "oath", "accounts", "list", "--period"]) {
+        match run_ykman(&[
+            "--device",
+            serial,
+            "oath",
+            "accounts",
+            "list",
+            "--oath-type",
+            "--period",
+            "--show-hidden",
+        ]) {
             Some(o) => (parse_oath_list(&o), false),
             None => (Vec::new(), true),
         }
