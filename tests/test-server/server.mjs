@@ -75,6 +75,24 @@ function parseInfo(output) {
   };
 }
 
+function parseOathList(output) {
+  return output
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((label, idx) => {
+      const [issuer, account = ""] = label.split(":");
+      return {
+        id: `oath-${idx + 1}`,
+        issuer: issuer.trim(),
+        account: account.trim(),
+        code: "",
+        period: 30,
+        requiresTouch: false,
+      };
+    });
+}
+
 function parseOath(output) {
   const list = [];
   output.split("\n").forEach((line, idx) => {
@@ -187,8 +205,9 @@ function scanDevice(pin) {
   if (!info) return null;
 
   const has = (p) => info.enabledInterfaces.includes(p);
+  // Scan lists OATH account labels only — live 6-digit codes are fetched on demand via /api/oath-codes
   const oathAccounts = has("OATH")
-    ? parseOath(runYkman(["oath", "accounts", "code"]) || "")
+    ? parseOathList(runYkman(["oath", "accounts", "list"]) || "")
     : [];
   const fidoInfo = has("FIDO2")
     ? parseFidoInfo(runYkman(["fido", "info"]) || "")
@@ -255,19 +274,19 @@ function readJsonBody(req) {
   });
 }
 
-function isLoopbackOrigin(origin) {
-  if (!origin) return false;
-  try {
-    const u = new URL(origin);
-    return u.hostname === "127.0.0.1" || u.hostname === "localhost";
-  } catch {
-    return false;
-  }
-}
+const ALLOWED_ORIGINS = new Set([
+  "http://127.0.0.1:1420",
+  "http://localhost:1420",
+]);
 
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
-  if (isLoopbackOrigin(origin)) {
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    res.writeHead(403, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Forbidden origin" }));
+    return;
+  }
+  if (origin) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
@@ -320,6 +339,11 @@ const server = http.createServer(async (req, res) => {
         "--force",
       ]) !== null;
     return send(200, { ok });
+  }
+
+  if (url.pathname === "/api/oath-codes" && req.method === "POST") {
+    const out = runYkman(["oath", "accounts", "code"]) || "";
+    return send(200, { accounts: parseOath(out) });
   }
 
   if (url.pathname === "/api/oath-touch" && req.method === "POST") {

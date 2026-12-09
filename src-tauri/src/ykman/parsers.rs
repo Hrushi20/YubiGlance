@@ -122,6 +122,32 @@ pub fn parse_ykman_info(output: &str) -> Option<ParsedInfo> {
     })
 }
 
+/// Parse `ykman oath accounts list` stdout (labels only, no live codes).
+pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
+    output
+        .lines()
+        .enumerate()
+        .filter_map(|(idx, line)| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let (issuer, account) = match trimmed.split_once(':') {
+                Some((iss, acc)) => (iss.trim().to_string(), acc.trim().to_string()),
+                None => (trimmed.to_string(), String::new()),
+            };
+            Some(OathAccount {
+                id: format!("oath-{}", idx + 1),
+                issuer,
+                account,
+                code: String::new(),
+                period: 30,
+                requires_touch: false,
+            })
+        })
+        .collect()
+}
+
 /// Parse `ykman oath accounts code` stdout.
 pub fn parse_oath_codes(output: &str) -> Vec<OathAccount> {
     output

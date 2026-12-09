@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use parsers::{
-    parse_fido_credentials, parse_fido_info, parse_oath_codes, parse_otp_info, parse_piv_info,
-    parse_ykman_info,
+    parse_fido_credentials, parse_fido_info, parse_oath_codes, parse_oath_list, parse_otp_info,
+    parse_piv_info, parse_ykman_info,
 };
-use types::{CapacityStat, DeviceCapacities, OpenPgpStat, YubiKeyDevice};
+use types::{CapacityStat, DeviceCapacities, OathAccount, OpenPgpStat, YubiKeyDevice};
 
 /// Resolves the bundled `ykman` sidecar binary shipped inside the Tauri app.
 ///
@@ -76,9 +76,11 @@ pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
     let (supports_fido, supports_oath, supports_piv, supports_pgp) =
         (has("FIDO2"), has("OATH"), has("PIV"), has("OpenPGP"));
 
+    // Inventory scan lists OATH account labels only — live 6-digit codes are
+    // fetched strictly on demand via `fetch_oath_codes()` when 2FA tray is open.
     let oath_accounts = if supports_oath {
-        run_ykman(&["oath", "accounts", "code"])
-            .map(|o| parse_oath_codes(&o))
+        run_ykman(&["oath", "accounts", "list"])
+            .map(|o| parse_oath_list(&o))
             .unwrap_or_default()
     } else {
         Vec::new()
@@ -209,6 +211,12 @@ pub fn delete_fido_passkey(credential_id: &str, fido_pin: &str) -> bool {
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
+}
+
+pub fn fetch_oath_codes() -> Vec<OathAccount> {
+    run_ykman(&["oath", "accounts", "code"])
+        .map(|o| parse_oath_codes(&o))
+        .unwrap_or_default()
 }
 
 pub fn fetch_oath_touch_code(label: &str) -> Option<String> {

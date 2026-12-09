@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Moon, Sun, Usb } from "lucide-react";
-import type { BackupDiffResult, YubiKeyDevice } from "../types/yubikey";
+import type { BackupDiffResult, OathAccount, YubiKeyDevice } from "../types/yubikey";
 import { copyToClipboard, rotateMockCode } from "../lib/yubikey";
 import { YubiKeyIllustration } from "./YubiKeyIllustration";
 import { MiniRing } from "./MiniRing";
@@ -17,6 +17,7 @@ interface Props {
   onToggleOtpGuard: (otpUsbEnabled: boolean) => void;
   onUnlockFidoPin?: (pin?: string) => Promise<string | null>;
   onLockFidoPin?: () => void;
+  onFetchOathCodes?: () => Promise<OathAccount[] | null>;
   onRequestTouchCode?: (id: string, label: string) => Promise<string | null>;
   onDeletePasskey: (passkeyId: string) => void;
 }
@@ -31,12 +32,16 @@ export function ControlCenterPopover({
   onToggleOtpGuard,
   onUnlockFidoPin,
   onLockFidoPin,
+  onFetchOathCodes,
   onRequestTouchCode,
   onDeletePasskey,
 }: Props) {
   const [openTray, setOpenTray] = useState<TrayId>("codes");
   const [pinUnlocked, setPinUnlocked] = useState(isSimulator);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [liveOathAccounts, setLiveOathAccounts] = useState<OathAccount[] | null>(
+    null,
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedSerial, setCopiedSerial] = useState(false);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -56,6 +61,27 @@ export function ControlCenterPopover({
   const epochStep = Math.floor(nowSec / 30);
   const secondsLeft = 30 - (nowSec % 30);
 
+  // Fetch transient live 6-digit OATH codes ONLY when the 2FA tray is open,
+  // and clear them from memory as soon as the tray closes.
+  useEffect(() => {
+    if (isSimulator || !device?.capacities.oath.supported || openTray !== "codes") {
+      setLiveOathAccounts(null);
+      return;
+    }
+    let cancelled = false;
+    onFetchOathCodes?.().then((accounts) => {
+      if (!cancelled && accounts) setLiveOathAccounts(accounts);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSimulator, device?.id, device?.capacities.oath.supported, openTray, epochStep, onFetchOathCodes]);
+
+  const effectiveDevice =
+    device && liveOathAccounts
+      ? { ...device, oathAccounts: liveOathAccounts }
+      : device;
+
   const toggleTray = (tray: TrayId) =>
     setOpenTray((prev) => (prev === tray ? null : tray));
 
@@ -66,7 +92,8 @@ export function ControlCenterPopover({
     setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1100);
   };
 
-  const quickOath = device?.oathAccounts.find((a) => !a.requiresTouch) ?? null;
+  const quickOath =
+    effectiveDevice?.oathAccounts.find((a) => !a.requiresTouch && a.code) ?? null;
   const quickCode = quickOath
     ? isSimulator
       ? rotateMockCode(quickOath.code, epochStep)
@@ -247,7 +274,7 @@ export function ControlCenterPopover({
 
       {/* Collapsible Trays */}
       <TraysSection
-        device={device}
+        device={effectiveDevice}
         vaultDevices={vaultDevices}
         backupDiff={backupDiff}
         isSimulator={isSimulator}

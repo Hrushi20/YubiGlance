@@ -1,11 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { BackupDiffResult, YubiKeyDevice } from "../types/yubikey";
+import type {
+  BackupDiffResult,
+  OathAccount,
+  YubiKeyDevice,
+} from "../types/yubikey";
 
 export interface YubiKeyAdapter {
   mode: "tauri" | "test-server";
   scan(fidoPin?: string): Promise<YubiKeyDevice | null>;
   toggleOtp(enabled: boolean): Promise<boolean>;
   deletePasskey(credentialId: string, fidoPin: string): Promise<boolean>;
+  fetchOathCodes(): Promise<OathAccount[]>;
   fetchTouchCode(label: string): Promise<string | null>;
 }
 
@@ -56,6 +61,13 @@ function createTauriAdapter(): YubiKeyAdapter {
         });
       } catch {
         return false;
+      }
+    },
+    async fetchOathCodes() {
+      try {
+        return await invoke<OathAccount[]>("fetch_oath_codes");
+      } catch {
+        return [];
       }
     },
     async fetchTouchCode(label: string) {
@@ -112,6 +124,18 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
         return Boolean(data.ok);
       } catch {
         return false;
+      }
+    },
+    async fetchOathCodes() {
+      try {
+        const res = await fetch(`${cleanBase}/api/oath-codes`, {
+          method: "POST",
+        });
+        if (!res.ok) return [];
+        const data = (await res.json()) as { accounts: OathAccount[] };
+        return data.accounts ?? [];
+      } catch {
+        return [];
       }
     },
     async fetchTouchCode(label: string) {

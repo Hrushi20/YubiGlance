@@ -101,6 +101,11 @@ export default function App() {
     return hardwareAdapter.fetchTouchCode(label);
   };
 
+  const handleFetchOathCodes = useCallback(async () => {
+    if (!hardwareAdapter) return null;
+    return hardwareAdapter.fetchOathCodes();
+  }, [hardwareAdapter]);
+
   const handleDeletePasskey = async (passkeyId: string) => {
     if (!activeDevice) return;
     if (hardwareAdapter && realDevice) {
@@ -146,6 +151,7 @@ export default function App() {
         onToggleOtpGuard={handleToggleOtpGuard}
         onUnlockFidoPin={handleUnlockFidoPin}
         onLockFidoPin={handleLockFidoPin}
+        onFetchOathCodes={handleFetchOathCodes}
         onRequestTouchCode={handleRequestTouchCode}
         onDeletePasskey={handleDeletePasskey}
       />

@@ -4,7 +4,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
-use ykman::types::YubiKeyDevice;
+use ykman::types::{OathAccount, YubiKeyDevice};
 
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
@@ -36,6 +36,13 @@ async fn delete_passkey(credential_id: String, fido_pin: String) -> bool {
 }
 
 #[tauri::command]
+async fn fetch_oath_codes() -> Vec<OathAccount> {
+    tauri::async_runtime::spawn_blocking(ykman::fetch_oath_codes)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
 async fn fetch_oath_touch_code(label: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || ykman::fetch_oath_touch_code(&label))
         .await
@@ -50,6 +57,7 @@ pub fn run() {
             scan_yubikey,
             toggle_otp_interface,
             delete_passkey,
+            fetch_oath_codes,
             fetch_oath_touch_code
         ])
         .setup(|app| {

@@ -65,6 +65,13 @@ if (args[0] === "info") {
   process.exit(0);
 }
 
+if (args[0] === "oath" && args[1] === "accounts" && args[2] === "list") {
+  for (const acc of state.oathAccounts) {
+    console.log(acc.label);
+  }
+  process.exit(0);
+}
+
 if (args[0] === "oath" && args[1] === "accounts" && args[2] === "code") {
   const filter = args[3];
   for (const acc of state.oathAccounts) {
