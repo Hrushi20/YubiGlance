@@ -4,6 +4,7 @@
 
 **Make your YubiKey effortless to use—right from your macOS menu bar.**
 
+[![CI](https://github.com/Hrushi20/yubi-key/actions/workflows/ci.yml/badge.svg)](https://github.com/Hrushi20/yubi-key/actions/workflows/ci.yml)
 [![macOS](https://img.shields.io/badge/macOS-Menu%20Bar-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/Hrushi20/yubi-key)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org)
