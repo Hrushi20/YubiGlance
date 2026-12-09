@@ -2,15 +2,16 @@ mod ykman;
 
 use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager,
+    Manager, WindowEvent,
 };
+use ykman::types::YubiKeyDevice;
 
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
 
 #[tauri::command]
-fn scan_yubikey() -> Option<ykman::YubiKeyInfoParsed> {
-    ykman::run_ykman_info()
+fn scan_yubikey(fido_pin: Option<String>) -> Option<YubiKeyDevice> {
+    ykman::scan_connected_device(fido_pin.as_deref())
 }
 
 #[tauri::command]
@@ -18,12 +19,18 @@ fn toggle_otp_interface(enabled: bool) -> bool {
     ykman::set_otp_usb_interface(enabled)
 }
 
+#[tauri::command]
+fn delete_passkey(credential_id: String, fido_pin: String) -> bool {
+    ykman::delete_fido_passkey(&credential_id, &fido_pin)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             scan_yubikey,
-            toggle_otp_interface
+            toggle_otp_interface,
+            delete_passkey
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -37,6 +44,16 @@ pub fn run() {
                         Some(14.0),
                     );
                 }
+            }
+
+            // Native menu bar behavior: auto-hide popover when clicking outside
+            if let Some(window) = app.get_webview_window("main") {
+                let win_clone = window.clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::Focused(false) = event {
+                        let _ = win_clone.hide();
+                    }
+                });
             }
 
             let _tray = TrayIconBuilder::new()

@@ -212,21 +212,23 @@ export default function App() {
       </div>
 
       {/* Discreet Bottom Simulator Dock for testing models in browser */}
-      <div className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 mac-popover">
+      <div className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 mac-popover select-none">
         {SIMULATOR_PRESETS.map((preset) => {
           const selected = simulatorKey === preset.key;
           return (
             <button
               key={preset.key}
+              type="button"
+              aria-pressed={selected}
               onClick={() => {
                 setSimulatorKey(preset.key);
                 setPopoverOpen(true);
               }}
-              className="rounded-xl px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer"
-              style={{
-                background: selected ? "var(--mac-accent)" : "transparent",
-                color: selected ? "#ffffff" : "var(--mac-text-2)",
-              }}
+              className={`whitespace-nowrap rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer select-none focus:outline-none ${
+                selected
+                  ? "bg-[var(--mac-accent)] text-white shadow-sm"
+                  : "bg-transparent text-[var(--mac-text-2)] hover:bg-[var(--mac-row-hover)] hover:text-[var(--mac-text-1)]"
+              }`}
             >
               {preset.label}
             </button>

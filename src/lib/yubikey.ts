@@ -5,10 +5,14 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-export async function scanRealYubiKey(): Promise<YubiKeyDevice | null> {
+export async function scanRealYubiKey(
+  fidoPin?: string,
+): Promise<YubiKeyDevice | null> {
   if (!isTauriRuntime()) return null;
   try {
-    return await invoke<YubiKeyDevice | null>("scan_yubikey");
+    return await invoke<YubiKeyDevice | null>("scan_yubikey", {
+      fidoPin: fidoPin ?? null,
+    });
   } catch {
     return null;
   }
@@ -20,6 +24,18 @@ export async function toggleRealOtpInterface(enabled: boolean): Promise<boolean>
     return await invoke<boolean>("toggle_otp_interface", { enabled });
   } catch {
     return enabled;
+  }
+}
+
+export async function deleteRealPasskey(
+  credentialId: string,
+  fidoPin: string,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return true;
+  try {
+    return await invoke<boolean>("delete_passkey", { credentialId, fidoPin });
+  } catch {
+    return false;
   }
 }
 
