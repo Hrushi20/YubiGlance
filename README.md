@@ -133,3 +133,11 @@ Contributions, bug reports, and real `ykman` output samples from different YubiK
 * Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — free to inspect, modify, and build from source. Pre-built signed macOS releases fund ongoing maintenance and new features.
 * Bundles / integrates with Yubico's open-source [`yubikey-manager`](https://github.com/Yubico/yubikey-manager) (`ykman`), licensed under BSD-2-Clause.
 * *YubiKey* is a registered trademark of Yubico AB. This project is an independent open-source community tool and is not affiliated with or endorsed by Yubico.
+
+---
+
+## Support
+
+If YubiKey Visualizer makes your day easier, you can support ongoing development:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/hrushikeshm?status=1)
