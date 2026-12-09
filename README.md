@@ -1,6 +1,18 @@
+<div align="center">
+
 # YubiKey Visualizer
 
 **Make your YubiKey effortless to use—right from your macOS menu bar.**
+
+[![macOS](https://img.shields.io/badge/macOS-Menu%20Bar-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/Hrushi20/yubi-key)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app)
+[![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-28CD41?style=flat-square)](https://github.com/Hrushi20/yubi-key#security--reliability)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-007AFF?style=flat-square)](https://github.com/Hrushi20/yubi-key#license--attribution)
+[![GitHub stars](https://img.shields.io/github/stars/Hrushi20/yubi-key?style=flat-square&logo=github&color=181717)](https://github.com/Hrushi20/yubi-key/stargazers)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/hrushikeshm?status=1)
+
+</div>
 
 YubiKeys are the gold standard for hardware security, but managing them shouldn't require memorizing terminal commands or opening heavy desktop apps. **YubiKey Visualizer** is a lightweight, open-source macOS menu bar utility built with **Tauri v2** and native **`window-vibrancy`** that lets you see what's on your key, copy 2FA codes, guard against accidental touches, and keep your backup keys in sync in one click.
 
