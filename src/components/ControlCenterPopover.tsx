@@ -67,8 +67,16 @@ export function ControlCenterPopover({
     }
   }, [device, openTray]);
 
-  const epochStep = Math.floor(nowSec / 30);
-  const secondsLeft = 30 - (nowSec % 30);
+  // Compute per-account TOTP refresh key across all distinct periods (e.g. 15s, 30s, 60s)
+  const periods = Array.from(
+    new Set((device?.oathAccounts ?? []).map((a) => a.period || 30)),
+  ).sort((a, b) => a - b);
+  const minPeriod = periods[0] ?? 30;
+  const periodRefreshKey = periods
+    .map((p) => `${p}:${Math.floor(nowSec / p)}`)
+    .join("|");
+  const epochStep = Math.floor(nowSec / minPeriod);
+  const secondsLeft = minPeriod - (nowSec % minPeriod);
 
   // Fetch transient live 6-digit OATH codes ONLY when the 2FA tray is open,
   // clear immediately on key swap/close, and bind results to the exact serial
@@ -98,13 +106,21 @@ export function ControlCenterPopover({
     device?.serial,
     device?.capacities.oath.supported,
     openTray,
-    epochStep,
+    periodRefreshKey,
     onFetchOathCodes,
   ]);
 
   const effectiveDevice =
     device && liveOathState && liveOathState.serial === device.serial
-      ? { ...device, oathAccounts: liveOathState.accounts }
+      ? {
+          ...device,
+          oathAccounts: liveOathState.accounts.map((live) => {
+            const meta = device.oathAccounts.find(
+              (m) => m.issuer === live.issuer && m.account === live.account,
+            );
+            return meta ? { ...live, period: meta.period || 30 } : live;
+          }),
+        }
       : device;
 
   const toggleTray = (tray: TrayId) =>

@@ -14,19 +14,46 @@ const PORT = Number(process.env.YK_TEST_PORT || 4120);
 const MODE = process.env.YK_TEST_MODE || "fake-ykman";
 const FAKE_BIN = path.join(__dirname, "fake-ykman.mjs");
 
-function runYkman(args, stdinInput) {
+function runYkmanResult(args, stdinInput) {
   const opts = {
     encoding: "utf8",
     ...(stdinInput !== undefined ? { input: `${stdinInput}\n` } : {}),
   };
   try {
-    if (MODE === "real") {
-      return execFileSync("ykman", args, opts);
-    }
-    return execFileSync(process.execPath, [FAKE_BIN, ...args], opts);
-  } catch {
-    return null;
+    const stdout =
+      MODE === "real"
+        ? execFileSync("ykman", args, opts)
+        : execFileSync(process.execPath, [FAKE_BIN, ...args], opts);
+    return { ok: true, stdout, stderr: "" };
+  } catch (err) {
+    const stderr = err && err.stderr ? String(err.stderr).trim() : "";
+    return { ok: false, stdout: "", stderr };
   }
+}
+
+function runYkman(args, stdinInput) {
+  const res = runYkmanResult(args, stdinInput);
+  return res.ok ? res.stdout : null;
+}
+
+function classifyFidoError(stderr) {
+  const lower = (stderr || "").toLowerCase();
+  if (lower.includes("pin") && lower.includes("blocked")) {
+    return "FIDO2 PIN is blocked";
+  }
+  if (
+    lower.includes("pin") &&
+    (lower.includes("invalid") ||
+      lower.includes("incorrect") ||
+      lower.includes("wrong") ||
+      lower.includes("tries"))
+  ) {
+    return "Invalid FIDO2 PIN";
+  }
+  if (lower.includes("failed to connect") || lower.includes("no yubikey")) {
+    return "YubiKey disconnected";
+  }
+  return "Unable to read passkeys from YubiKey";
 }
 
 function parseInfo(output) {
@@ -82,14 +109,24 @@ function parseOathList(output) {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((label, idx) => {
+    .map((line, idx) => {
+      let label = line;
+      let period = 30;
+      const m = line.match(/^(.*?)\s+(\d{2,3})$/);
+      if (m) {
+        const p = Number(m[2]);
+        if (p >= 10 && p <= 300) {
+          label = m[1].trim();
+          period = p;
+        }
+      }
       const [issuer, account = ""] = label.split(":");
       return {
         id: `oath-${idx + 1}`,
         issuer: issuer.trim(),
         account: account.trim(),
         code: "",
-        period: 30,
+        period,
         requiresTouch: false,
       };
     });
@@ -265,7 +302,7 @@ function scanDevice(pin, expectedSerial) {
   let oathAccounts = [];
   let oathPasswordRequired = false;
   if (has("OATH")) {
-    const rawOath = runYkman(["oath", "accounts", "list"]);
+    const rawOath = runYkman(["--device", info.serial, "oath", "accounts", "list", "--period"]);
     if (rawOath === null) {
       oathPasswordRequired = true;
     } else {
@@ -278,17 +315,34 @@ function scanDevice(pin, expectedSerial) {
   let passkeys = [];
   let fidoPinError = null;
   if (has("FIDO2") && pin && expectedSerial && expectedSerial === info.serial) {
-    const rawCreds =
+    const res =
       MODE === "real"
-        ? runYkman(["--device", expectedSerial, "fido", "credentials", "list", "--csv", "--pin", pin])
-        : runYkman(
-            ["--device", expectedSerial, "fido", "credentials", "list", "--csv", "--pin-stdin"],
+        ? runYkmanResult([
+            "--device",
+            expectedSerial,
+            "fido",
+            "credentials",
+            "list",
+            "--csv",
+            "--pin",
+            pin,
+          ])
+        : runYkmanResult(
+            [
+              "--device",
+              expectedSerial,
+              "fido",
+              "credentials",
+              "list",
+              "--csv",
+              "--pin-stdin",
+            ],
             pin,
           );
-    if (rawCreds === null) {
-      fidoPinError = "Invalid FIDO2 PIN";
+    if (!res.ok) {
+      fidoPinError = classifyFidoError(res.stderr);
     } else {
-      passkeys = parsePasskeys(rawCreds);
+      passkeys = parsePasskeys(res.stdout);
     }
   }
   const pivSlots = has("PIV") ? parsePiv(runYkman(["piv", "info"]) || "") : [];

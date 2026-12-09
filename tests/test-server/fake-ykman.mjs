@@ -77,8 +77,9 @@ if (args[0] === "info") {
 }
 
 if (args[0] === "oath" && args[1] === "accounts" && args[2] === "list") {
+  const showPeriod = args.includes("--period");
   for (const acc of state.oathAccounts) {
-    console.log(acc.label);
+    console.log(showPeriod ? `${acc.label}  ${acc.period || 30}` : acc.label);
   }
   process.exit(0);
 }

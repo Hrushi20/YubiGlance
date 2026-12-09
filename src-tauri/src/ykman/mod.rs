@@ -72,23 +72,46 @@ fn run_ykman(args: &[&str]) -> Option<String> {
 
 /// Runs `ykman` and pipes `stdin_data` over stdin so secrets (like FIDO PINs)
 /// never appear in OS process arguments (`ps` / `/proc/<pid>/cmdline`).
-fn run_ykman_with_stdin(args: &[&str], stdin_data: &str) -> Option<String> {
-    let bin = resolve_ykman_bin()?;
+/// Returns `Err(stderr)` on failure so callers can classify PIN vs transport errors.
+fn run_ykman_with_stdin(args: &[&str], stdin_data: &str) -> Result<String, String> {
+    let Some(bin) = resolve_ykman_bin() else {
+        return Err("Bundled ykman binary not found".to_string());
+    };
     let mut child = Command::new(bin)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .ok()?;
+        .map_err(|e| e.to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = writeln!(stdin, "{stdin_data}");
     }
-    let out = child.wait_with_output().ok()?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return None;
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(err);
     }
-    Some(String::from_utf8_lossy(&out.stdout).to_string())
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+fn classify_fido_error(stderr: &str) -> String {
+    let lower = stderr.to_lowercase();
+    if lower.contains("pin") && lower.contains("blocked") {
+        "FIDO2 PIN is blocked".to_string()
+    } else if lower.contains("pin")
+        && (lower.contains("invalid")
+            || lower.contains("incorrect")
+            || lower.contains("wrong")
+            || lower.contains("retries")
+            || lower.contains("tries"))
+    {
+        "Invalid FIDO2 PIN".to_string()
+    } else if lower.contains("failed to connect") || lower.contains("no yubikey") {
+        "YubiKey disconnected".to_string()
+    } else {
+        "Unable to read passkeys from YubiKey".to_string()
+    }
 }
 
 pub fn scan_connected_device(
@@ -108,7 +131,7 @@ pub fn scan_connected_device(
     // If `oath accounts list` fails (e.g. OATH password-protected), surface
     // `oath_password_required = true` instead of silently showing 0 accounts.
     let (oath_accounts, oath_password_required) = if supports_oath {
-        match run_ykman(&["--device", serial, "oath", "accounts", "list"]) {
+        match run_ykman(&["--device", serial, "oath", "accounts", "list", "--period"]) {
             Some(o) => (parse_oath_list(&o), false),
             None => (Vec::new(), true),
         }
@@ -144,8 +167,8 @@ pub fn scan_connected_device(
                 ],
                 pin,
             ) {
-                Some(out) => (parse_fido_credentials(&out), None),
-                None => (Vec::new(), Some("Invalid FIDO2 PIN".to_string())),
+                Ok(out) => (parse_fido_credentials(&out), None),
+                Err(stderr) => (Vec::new(), Some(classify_fido_error(&stderr))),
             }
         }
         _ => (Vec::new(), None),
@@ -262,7 +285,7 @@ pub fn delete_fido_passkey(
         ],
         fido_pin,
     )
-    .is_some()
+    .is_ok()
 }
 
 pub fn fetch_oath_codes(expected_serial: &str) -> Vec<OathAccount> {

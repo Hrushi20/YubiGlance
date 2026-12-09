@@ -149,7 +149,10 @@ pub fn parse_ykman_info(output: &str) -> Option<ParsedInfo> {
     })
 }
 
-/// Parse `ykman oath accounts list` stdout (labels only, no live codes).
+/// Parse `ykman oath accounts list --period` stdout (labels + optional trailing period, no live codes).
+/// Example lines:
+/// `GitHub:dev@acme.io  30`
+/// `EnterpriseVPN:ops   60`
 pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
     output
         .lines()
@@ -159,16 +162,27 @@ pub fn parse_oath_list(output: &str) -> Vec<OathAccount> {
             if trimmed.is_empty() {
                 return None;
             }
-            let (issuer, account) = match trimmed.split_once(':') {
+            // Extract optional trailing integer period (e.g. `15`, `30`, `60`)
+            let mut label_part = trimmed;
+            let mut period: u32 = 30;
+            if let Some((left, right)) = trimmed.rsplit_once(char::is_whitespace) {
+                if let Ok(p) = right.trim().parse::<u32>() {
+                    if (10..=300).contains(&p) {
+                        period = p;
+                        label_part = left.trim();
+                    }
+                }
+            }
+            let (issuer, account) = match label_part.split_once(':') {
                 Some((iss, acc)) => (iss.trim().to_string(), acc.trim().to_string()),
-                None => (trimmed.to_string(), String::new()),
+                None => (label_part.to_string(), String::new()),
             };
             Some(OathAccount {
                 id: format!("oath-{}", idx + 1),
                 issuer,
                 account,
                 code: String::new(),
-                period: 30,
+                period,
                 requires_touch: false,
             })
         })
