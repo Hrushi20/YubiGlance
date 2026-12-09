@@ -23,10 +23,12 @@ async fn scan_yubikey(
 }
 
 #[tauri::command]
-async fn toggle_otp_interface(enabled: bool) -> bool {
-    tauri::async_runtime::spawn_blocking(move || ykman::set_otp_usb_interface(enabled))
-        .await
-        .unwrap_or(false)
+async fn toggle_otp_interface(enabled: bool, expected_serial: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        ykman::set_otp_usb_interface(enabled, &expected_serial)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 #[tauri::command]
@@ -43,18 +45,20 @@ async fn delete_passkey(
 }
 
 #[tauri::command]
-async fn fetch_oath_codes() -> Vec<OathAccount> {
-    tauri::async_runtime::spawn_blocking(ykman::fetch_oath_codes)
+async fn fetch_oath_codes(expected_serial: String) -> Vec<OathAccount> {
+    tauri::async_runtime::spawn_blocking(move || ykman::fetch_oath_codes(&expected_serial))
         .await
         .unwrap_or_default()
 }
 
 #[tauri::command]
-async fn fetch_oath_touch_code(label: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || ykman::fetch_oath_touch_code(&label))
-        .await
-        .ok()
-        .flatten()
+async fn fetch_oath_touch_code(label: String, expected_serial: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ykman::fetch_oath_touch_code(&label, &expected_serial)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

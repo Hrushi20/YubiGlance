@@ -8,14 +8,14 @@ import type {
 export interface YubiKeyAdapter {
   mode: "tauri" | "test-server";
   scan(fidoPin?: string, expectedSerial?: string): Promise<YubiKeyDevice | null>;
-  toggleOtp(enabled: boolean): Promise<boolean>;
+  toggleOtp(enabled: boolean, expectedSerial: string): Promise<boolean>;
   deletePasskey(
     credentialId: string,
     fidoPin: string,
     expectedSerial: string,
   ): Promise<boolean>;
-  fetchOathCodes(): Promise<OathAccount[]>;
-  fetchTouchCode(label: string): Promise<string | null>;
+  fetchOathCodes(expectedSerial: string): Promise<OathAccount[]>;
+  fetchTouchCode(label: string, expectedSerial: string): Promise<string | null>;
 }
 
 export function isTauriRuntime(): boolean {
@@ -51,9 +51,12 @@ function createTauriAdapter(): YubiKeyAdapter {
         return null;
       }
     },
-    async toggleOtp(enabled: boolean) {
+    async toggleOtp(enabled: boolean, expectedSerial: string) {
       try {
-        return await invoke<boolean>("toggle_otp_interface", { enabled });
+        return await invoke<boolean>("toggle_otp_interface", {
+          enabled,
+          expectedSerial,
+        });
       } catch {
         return false;
       }
@@ -73,16 +76,21 @@ function createTauriAdapter(): YubiKeyAdapter {
         return false;
       }
     },
-    async fetchOathCodes() {
+    async fetchOathCodes(expectedSerial: string) {
       try {
-        return await invoke<OathAccount[]>("fetch_oath_codes");
+        return await invoke<OathAccount[]>("fetch_oath_codes", {
+          expectedSerial,
+        });
       } catch {
         return [];
       }
     },
-    async fetchTouchCode(label: string) {
+    async fetchTouchCode(label: string, expectedSerial: string) {
       try {
-        return await invoke<string | null>("fetch_oath_touch_code", { label });
+        return await invoke<string | null>("fetch_oath_touch_code", {
+          label,
+          expectedSerial,
+        });
       } catch {
         return null;
       }
@@ -111,12 +119,12 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
         return null;
       }
     },
-    async toggleOtp(enabled: boolean) {
+    async toggleOtp(enabled: boolean, expectedSerial: string) {
       try {
         const res = await fetch(`${cleanBase}/api/toggle-otp`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled }),
+          body: JSON.stringify({ enabled, expectedSerial }),
         });
         if (!res.ok) return false;
         const data = (await res.json()) as { ok: boolean };
@@ -143,10 +151,12 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
         return false;
       }
     },
-    async fetchOathCodes() {
+    async fetchOathCodes(expectedSerial: string) {
       try {
         const res = await fetch(`${cleanBase}/api/oath-codes`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ expectedSerial }),
         });
         if (!res.ok) return [];
         const data = (await res.json()) as { accounts: OathAccount[] };
@@ -155,12 +165,12 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
         return [];
       }
     },
-    async fetchTouchCode(label: string) {
+    async fetchTouchCode(label: string, expectedSerial: string) {
       try {
         const res = await fetch(`${cleanBase}/api/oath-touch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ label }),
+          body: JSON.stringify({ label, expectedSerial }),
         });
         if (!res.ok) return null;
         const data = (await res.json()) as { code: string | null };

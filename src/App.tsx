@@ -119,7 +119,10 @@ export default function App() {
 
   const handleToggleOtpGuard = async (otpUsbEnabled: boolean) => {
     if (hardwareAdapter && realDevice) {
-      const ok = await hardwareAdapter.toggleOtp(otpUsbEnabled);
+      const ok = await hardwareAdapter.toggleOtp(
+        otpUsbEnabled,
+        realDevice.serial,
+      );
       if (ok) await pollHardware();
       return;
     }
@@ -163,14 +166,15 @@ export default function App() {
   };
 
   const handleRequestTouchCode = async (_id: string, label: string) => {
-    if (!hardwareAdapter) return null;
-    return hardwareAdapter.fetchTouchCode(label);
+    if (!hardwareAdapter || !realDevice) return null;
+    return hardwareAdapter.fetchTouchCode(label, realDevice.serial);
   };
 
+  const activeSerial = realDevice?.serial;
   const handleFetchOathCodes = useCallback(async () => {
-    if (!hardwareAdapter) return null;
-    return hardwareAdapter.fetchOathCodes();
-  }, [hardwareAdapter]);
+    if (!hardwareAdapter || !activeSerial) return null;
+    return hardwareAdapter.fetchOathCodes(activeSerial);
+  }, [hardwareAdapter, activeSerial]);
 
   const handleDeletePasskey = async (passkeyId: string) => {
     if (!activeDevice) return;

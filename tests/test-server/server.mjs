@@ -392,9 +392,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/toggle-otp" && req.method === "POST") {
-    const { enabled } = await readJsonBody(req);
+    const { enabled, expectedSerial } = await readJsonBody(req);
     const flag = enabled ? "--enable" : "--disable";
-    const ok = runYkman(["config", "usb", flag, "OTP", "--force"]) !== null;
+    const args = expectedSerial
+      ? ["--device", expectedSerial, "config", "usb", flag, "OTP", "--force"]
+      : ["config", "usb", flag, "OTP", "--force"];
+    const ok = runYkman(args) !== null;
     return send(200, { ok, enabled });
   }
 
@@ -433,13 +436,20 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/oath-codes" && req.method === "POST") {
-    const out = runYkman(["oath", "accounts", "code"]) || "";
+    const { expectedSerial } = await readJsonBody(req);
+    const args = expectedSerial
+      ? ["--device", expectedSerial, "oath", "accounts", "code"]
+      : ["oath", "accounts", "code"];
+    const out = runYkman(args) || "";
     return send(200, { accounts: parseOath(out) });
   }
 
   if (url.pathname === "/api/oath-touch" && req.method === "POST") {
-    const { label } = await readJsonBody(req);
-    const out = runYkman(["oath", "accounts", "code", label]) || "";
+    const { label, expectedSerial } = await readJsonBody(req);
+    const args = expectedSerial
+      ? ["--device", expectedSerial, "oath", "accounts", "code", label]
+      : ["oath", "accounts", "code", label];
+    const out = runYkman(args) || "";
     const parsed = parseOath(out);
     return send(200, { code: parsed[0]?.code || null });
   }

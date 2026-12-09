@@ -230,13 +230,13 @@ pub fn scan_connected_device(
     })
 }
 
-pub fn set_otp_usb_interface(enabled: bool) -> bool {
+pub fn set_otp_usb_interface(enabled: bool, expected_serial: &str) -> bool {
     let Some(bin) = resolve_ykman_bin() else {
         return false;
     };
     let flag = if enabled { "--enable" } else { "--disable" };
     Command::new(bin)
-        .args(["config", "usb", flag, "OTP", "--force"])
+        .args(["--device", expected_serial, "config", "usb", flag, "OTP", "--force"])
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
@@ -265,13 +265,13 @@ pub fn delete_fido_passkey(
     .is_some()
 }
 
-pub fn fetch_oath_codes() -> Vec<OathAccount> {
-    run_ykman(&["oath", "accounts", "code"])
+pub fn fetch_oath_codes(expected_serial: &str) -> Vec<OathAccount> {
+    run_ykman(&["--device", expected_serial, "oath", "accounts", "code"])
         .map(|o| parse_oath_codes(&o))
         .unwrap_or_default()
 }
 
-pub fn fetch_oath_touch_code(label: &str) -> Option<String> {
-    let out = run_ykman(&["oath", "accounts", "code", label])?;
+pub fn fetch_oath_touch_code(label: &str, expected_serial: &str) -> Option<String> {
+    let out = run_ykman(&["--device", expected_serial, "oath", "accounts", "code", label])?;
     parse_oath_codes(&out).into_iter().next().map(|a| a.code)
 }
