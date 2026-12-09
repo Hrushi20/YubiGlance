@@ -51,7 +51,7 @@ Download the signed, notarized `.dmg` (Apple Silicon & Intel) with `ykman` bundl
 **Prerequisites:** Node.js 20+, Rust toolchain, and Python 3 (for bundling `ykman`).
 
 ```bash
-git clone https://github.com/<your-username>/yubi-key.git
+git clone https://github.com/Hrushi20/yubi-key.git
 cd yubi-key
 npm install
 
