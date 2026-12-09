@@ -7,9 +7,13 @@ import type {
 
 export interface YubiKeyAdapter {
   mode: "tauri" | "test-server";
-  scan(fidoPin?: string): Promise<YubiKeyDevice | null>;
+  scan(fidoPin?: string, expectedSerial?: string): Promise<YubiKeyDevice | null>;
   toggleOtp(enabled: boolean): Promise<boolean>;
-  deletePasskey(credentialId: string, fidoPin: string): Promise<boolean>;
+  deletePasskey(
+    credentialId: string,
+    fidoPin: string,
+    expectedSerial: string,
+  ): Promise<boolean>;
   fetchOathCodes(): Promise<OathAccount[]>;
   fetchTouchCode(label: string): Promise<string | null>;
 }
@@ -37,10 +41,11 @@ export function getTestServerUrl(): string | null {
 function createTauriAdapter(): YubiKeyAdapter {
   return {
     mode: "tauri",
-    async scan(fidoPin?: string) {
+    async scan(fidoPin?: string, expectedSerial?: string) {
       try {
         return await invoke<YubiKeyDevice | null>("scan_yubikey", {
           fidoPin: fidoPin ?? null,
+          expectedSerial: expectedSerial ?? null,
         });
       } catch {
         return null;
@@ -53,11 +58,16 @@ function createTauriAdapter(): YubiKeyAdapter {
         return false;
       }
     },
-    async deletePasskey(credentialId: string, fidoPin: string) {
+    async deletePasskey(
+      credentialId: string,
+      fidoPin: string,
+      expectedSerial: string,
+    ) {
       try {
         return await invoke<boolean>("delete_passkey", {
           credentialId,
           fidoPin,
+          expectedSerial,
         });
       } catch {
         return false;
@@ -84,12 +94,15 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
   const cleanBase = baseUrl.replace(/\/$/, "");
   return {
     mode: "test-server",
-    async scan(fidoPin?: string) {
+    async scan(fidoPin?: string, expectedSerial?: string) {
       try {
         const res = await fetch(`${cleanBase}/api/scan`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fidoPin: fidoPin ?? null }),
+          body: JSON.stringify({
+            fidoPin: fidoPin ?? null,
+            expectedSerial: expectedSerial ?? null,
+          }),
         });
         if (!res.ok) return null;
         const data = (await res.json()) as { device: YubiKeyDevice | null };
@@ -112,12 +125,16 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
         return false;
       }
     },
-    async deletePasskey(credentialId: string, fidoPin: string) {
+    async deletePasskey(
+      credentialId: string,
+      fidoPin: string,
+      expectedSerial: string,
+    ) {
       try {
         const res = await fetch(`${cleanBase}/api/delete-passkey`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ credentialId, fidoPin }),
+          body: JSON.stringify({ credentialId, fidoPin, expectedSerial }),
         });
         if (!res.ok) return false;
         const data = (await res.json()) as { ok: boolean };
@@ -211,6 +228,7 @@ export function generateRecoveryMarkdown(
   const lines: string[] = [
     "# YubiKey Recovery Inventory",
     `_Generated offline on ${new Date().toISOString().slice(0, 10)} — contains zero secrets._`,
+    "_Note: FIDO2 passkeys are matched by site + username (each key holds its own separate credential)._",
     "",
   ];
 

@@ -17,31 +17,78 @@ export default function App() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [popoverOpen, setPopoverOpen] = useState(true);
   const [simulatorKey, setSimulatorKey] = useState<string>("5c-nfc");
-  const [fidoPin, setFidoPin] = useState<string | undefined>(undefined);
+  // Bind unlocked FIDO PIN strictly to a single device serial; never sent on background polls
+  const [pinSession, setPinSession] = useState<{
+    serial: string;
+    pin: string;
+  } | null>(null);
   const [vaultMap, setVaultMap] = useState<Record<string, YubiKeyDevice>>(() =>
     structuredClone(MOCK_KEYS),
   );
+  // Real hardware offline vault (stored locally, zero secrets, never mixed with mock keys)
+  const [realVault, setRealVault] = useState<Record<string, YubiKeyDevice>>(
+    () => {
+      if (typeof window === "undefined") return {};
+      try {
+        const raw = window.localStorage.getItem("yk_offline_vault_v1");
+        return raw ? (JSON.parse(raw) as Record<string, YubiKeyDevice>) : {};
+      } catch {
+        return {};
+      }
+    },
+  );
   const [realDevice, setRealDevice] = useState<YubiKeyDevice | null>(null);
+
+  const recordRealSnapshot = useCallback((dev: YubiKeyDevice) => {
+    // Strip transient TOTP codes before persisting offline inventory metadata
+    const sanitized: YubiKeyDevice = {
+      ...dev,
+      oathAccounts: dev.oathAccounts.map((a) => ({ ...a, code: "" })),
+    };
+    setRealVault((prev) => {
+      const next = { ...prev, [dev.serial]: sanitized };
+      try {
+        window.localStorage.setItem("yk_offline_vault_v1", JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
-  const refreshHardware = useCallback(
-    async (pinOverride?: string) => {
-      if (!hardwareAdapter) return;
-      const found = await hardwareAdapter.scan(pinOverride ?? fidoPin);
-      setRealDevice(found);
-    },
-    [hardwareAdapter, fidoPin],
-  );
+  // Background poll NEVER submits a FIDO PIN — prevents burning PIN retries on key swap
+  const pollHardware = useCallback(async () => {
+    if (!hardwareAdapter) return;
+    const found = await hardwareAdapter.scan();
+    if (!found) {
+      setPinSession(null);
+      setRealDevice(null);
+      return;
+    }
+    setPinSession((prev) =>
+      prev && prev.serial === found.serial ? prev : null,
+    );
+    setRealDevice((prev) => {
+      // Preserve unlocked passkeys only while the exact same serial stays connected
+      const merged =
+        prev && prev.serial === found.serial && prev.passkeys.length > 0
+          ? { ...found, passkeys: prev.passkeys }
+          : found;
+      recordRealSnapshot(merged);
+      return merged;
+    });
+  }, [hardwareAdapter, recordRealSnapshot]);
 
   useEffect(() => {
     if (!hardwareAdapter) return;
-    refreshHardware();
-    const id = setInterval(() => refreshHardware(), 3000);
+    pollHardware();
+    const id = setInterval(pollHardware, 3000);
     return () => clearInterval(id);
-  }, [hardwareAdapter, refreshHardware]);
+  }, [hardwareAdapter, pollHardware]);
 
   const activeDevice: YubiKeyDevice | null = hardwareAdapter
     ? realDevice
@@ -49,19 +96,31 @@ export default function App() {
       ? null
       : (vaultMap[simulatorKey] ?? null);
 
-  const vaultDevices = useMemo(() => Object.values(vaultMap), [vaultMap]);
+  const vaultDevices = useMemo(
+    () =>
+      hardwareAdapter ? Object.values(realVault) : Object.values(vaultMap),
+    [hardwareAdapter, realVault, vaultMap],
+  );
 
   const backupDiff = useMemo(() => {
-    const primary = hardwareAdapter ? realDevice : vaultMap["5c-nfc"];
+    if (hardwareAdapter) {
+      if (!realDevice) return null;
+      const otherKey = Object.values(realVault).find(
+        (d) => d.serial !== realDevice.serial,
+      );
+      if (!otherKey) return null;
+      return computeBackupDiff(realDevice, otherKey);
+    }
+    const primary = vaultMap["5c-nfc"];
     const backup = vaultMap["5c-nano"];
     if (!primary || !backup) return null;
     return computeBackupDiff(primary, backup);
-  }, [hardwareAdapter, realDevice, vaultMap]);
+  }, [hardwareAdapter, realDevice, realVault, vaultMap]);
 
   const handleToggleOtpGuard = async (otpUsbEnabled: boolean) => {
     if (hardwareAdapter && realDevice) {
       const ok = await hardwareAdapter.toggleOtp(otpUsbEnabled);
-      if (ok) await refreshHardware();
+      if (ok) await pollHardware();
       return;
     }
     if (!activeDevice) return;
@@ -77,21 +136,28 @@ export default function App() {
   const handleUnlockFidoPin = async (pin?: string): Promise<string | null> => {
     if (!hardwareAdapter) return null;
     if (!pin) return "Enter your FIDO2 PIN";
-    const found = await hardwareAdapter.scan(pin);
+    if (!realDevice) return "No YubiKey detected";
+    const expectedSerial = realDevice.serial;
+    const found = await hardwareAdapter.scan(pin, expectedSerial);
+    if (!found || found.serial !== expectedSerial) {
+      setPinSession(null);
+      setRealDevice(found);
+      return "Key changed — please unlock again";
+    }
     setRealDevice(found);
-    if (!found) return "No YubiKey detected";
+    recordRealSnapshot(found);
     if (found.fidoPinError) {
-      setFidoPin(undefined);
+      setPinSession(null);
       return found.fidoPinError;
     }
-    setFidoPin(pin);
+    setPinSession({ serial: found.serial, pin });
     return null;
   };
 
   const handleLockFidoPin = async () => {
-    setFidoPin(undefined);
+    setPinSession(null);
     if (hardwareAdapter) {
-      const found = await hardwareAdapter.scan(undefined);
+      const found = await hardwareAdapter.scan();
       setRealDevice(found);
     }
   };
@@ -109,9 +175,21 @@ export default function App() {
   const handleDeletePasskey = async (passkeyId: string) => {
     if (!activeDevice) return;
     if (hardwareAdapter && realDevice) {
-      if (!fidoPin) return;
-      const ok = await hardwareAdapter.deletePasskey(passkeyId, fidoPin);
-      if (ok) await refreshHardware(fidoPin);
+      if (!pinSession || pinSession.serial !== realDevice.serial) return;
+      const ok = await hardwareAdapter.deletePasskey(
+        passkeyId,
+        pinSession.pin,
+        pinSession.serial,
+      );
+      if (ok) {
+        const updated = await hardwareAdapter.scan(
+          pinSession.pin,
+          pinSession.serial,
+        );
+        if (updated && updated.serial === pinSession.serial) {
+          setRealDevice(updated);
+        }
+      }
       return;
     }
     setVaultMap((prev) => {

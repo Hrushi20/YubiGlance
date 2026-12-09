@@ -124,10 +124,19 @@ test.describe("YubiKey Menu Bar Visualizer", () => {
     await expect(page.getByText("PIV 9a · ECCP256")).toBeVisible();
     await expect(page.getByText("14d")).toBeVisible();
 
-    // Delete first passkey (github.com) and verify menu bar telemetry decrements 14/100 -> 13/100
+    // Delete first passkey (github.com) requires 2-step confirmation
     const githubRow = page.locator("div.group", { hasText: "github.com" }).first();
     await githubRow.hover();
     await githubRow.locator("button").click();
+
+    // Cancel keeps the passkey intact
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByText("github.com")).toBeVisible();
+
+    // Confirm Delete removes passkey and decrements telemetry 14/100 -> 13/100
+    await githubRow.hover();
+    await githubRow.locator("button").click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
 
     await expect(page.getByText("github.com")).toBeHidden();
     await expect(page.getByRole("button", { name: /13\/100/ })).toBeVisible();

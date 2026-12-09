@@ -198,7 +198,7 @@ function parseOtp(output) {
   return slots;
 }
 
-function scanDevice(pin) {
+function scanDevice(pin, expectedSerial) {
   const infoRaw = runYkman(["info"]);
   if (!infoRaw) return null;
   const info = parseInfo(infoRaw);
@@ -214,7 +214,7 @@ function scanDevice(pin) {
     : { pinSet: false, remaining: null };
   let passkeys = [];
   let fidoPinError = null;
-  if (has("FIDO2") && pin) {
+  if (has("FIDO2") && pin && expectedSerial && expectedSerial === info.serial) {
     const rawCreds = runYkman(["fido", "credentials", "list", "--pin", pin]);
     if (rawCreds === null) {
       fidoPinError = "Invalid FIDO2 PIN";
@@ -315,8 +315,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/scan" && req.method === "POST") {
-    const { fidoPin } = await readJsonBody(req);
-    return send(200, { device: scanDevice(fidoPin || undefined) });
+    const { fidoPin, expectedSerial } = await readJsonBody(req);
+    return send(200, {
+      device: scanDevice(fidoPin || undefined, expectedSerial || undefined),
+    });
   }
 
   if (url.pathname === "/api/toggle-otp" && req.method === "POST") {
@@ -327,7 +329,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/delete-passkey" && req.method === "POST") {
-    const { credentialId, fidoPin } = await readJsonBody(req);
+    const { credentialId, fidoPin, expectedSerial } = await readJsonBody(req);
+    const infoRaw = runYkman(["info"]);
+    const info = infoRaw ? parseInfo(infoRaw) : null;
+    if (!info || !expectedSerial || info.serial !== expectedSerial) {
+      return send(200, { ok: false });
+    }
     const ok =
       runYkman([
         "fido",

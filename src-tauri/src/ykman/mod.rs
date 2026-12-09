@@ -69,7 +69,10 @@ fn run_ykman(args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
-pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
+pub fn scan_connected_device(
+    fido_pin: Option<&str>,
+    expected_serial: Option<&str>,
+) -> Option<YubiKeyDevice> {
     let info = parse_ykman_info(&run_ykman(&["info"])?)?;
 
     let has = |name: &str| info.enabled_interfaces.iter().any(|p| p == name);
@@ -94,8 +97,14 @@ pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
         (false, None)
     };
 
-    let (passkeys, fido_pin_error) = match (supports_fido, fido_pin) {
-        (true, Some(pin)) if !pin.is_empty() => {
+    // Safety guard: NEVER send a FIDO PIN if the connected key's serial does
+    // not match `expected_serial` (prevents consuming PIN retries after key swap).
+    let serial_matches = expected_serial
+        .map(|expected| expected == info.serial)
+        .unwrap_or(false);
+
+    let (passkeys, fido_pin_error) = match (supports_fido, fido_pin, serial_matches) {
+        (true, Some(pin), true) if !pin.is_empty() => {
             match run_ykman(&["fido", "credentials", "list", "--pin", pin]) {
                 Some(out) => (parse_fido_credentials(&out), None),
                 None => (Vec::new(), Some("Invalid FIDO2 PIN".to_string())),
@@ -194,7 +203,17 @@ pub fn set_otp_usb_interface(enabled: bool) -> bool {
         .unwrap_or(false)
 }
 
-pub fn delete_fido_passkey(credential_id: &str, fido_pin: &str) -> bool {
+pub fn delete_fido_passkey(
+    credential_id: &str,
+    fido_pin: &str,
+    expected_serial: &str,
+) -> bool {
+    let Some(info) = run_ykman(&["info"]).and_then(|o| parse_ykman_info(&o)) else {
+        return false;
+    };
+    if info.serial != expected_serial {
+        return false;
+    }
     let Some(bin) = resolve_ykman_bin() else {
         return false;
     };

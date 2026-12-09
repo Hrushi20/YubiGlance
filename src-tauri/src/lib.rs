@@ -10,9 +10,12 @@ use ykman::types::{OathAccount, YubiKeyDevice};
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
 
 #[tauri::command]
-async fn scan_yubikey(fido_pin: Option<String>) -> Option<YubiKeyDevice> {
+async fn scan_yubikey(
+    fido_pin: Option<String>,
+    expected_serial: Option<String>,
+) -> Option<YubiKeyDevice> {
     tauri::async_runtime::spawn_blocking(move || {
-        ykman::scan_connected_device(fido_pin.as_deref())
+        ykman::scan_connected_device(fido_pin.as_deref(), expected_serial.as_deref())
     })
     .await
     .ok()
@@ -27,9 +30,13 @@ async fn toggle_otp_interface(enabled: bool) -> bool {
 }
 
 #[tauri::command]
-async fn delete_passkey(credential_id: String, fido_pin: String) -> bool {
+async fn delete_passkey(
+    credential_id: String,
+    fido_pin: String,
+    expected_serial: String,
+) -> bool {
     tauri::async_runtime::spawn_blocking(move || {
-        ykman::delete_fido_passkey(&credential_id, &fido_pin)
+        ykman::delete_fido_passkey(&credential_id, &fido_pin, &expected_serial)
     })
     .await
     .unwrap_or(false)

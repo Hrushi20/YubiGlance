@@ -51,6 +51,14 @@ export function ControlCenterPopover({
     return () => clearInterval(id);
   }, []);
 
+  // Reset PIN unlocked state & errors whenever the physical key disconnects or swaps
+  useEffect(() => {
+    if (!isSimulator) {
+      setPinUnlocked(false);
+      setPinError(null);
+    }
+  }, [isSimulator, device?.serial]);
+
   // Auto-switch away from 2FA tray when a FIDO-only key (Bio / Security Key) is connected
   useEffect(() => {
     if (device && !device.capacities.oath.supported && openTray === "codes") {

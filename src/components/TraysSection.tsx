@@ -55,6 +55,7 @@ export function TraysSection({
 }: Props) {
   const [query, setQuery] = useState("");
   const [pinInput, setPinInput] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [exported, setExported] = useState(false);
   const [touchCodes, setTouchCodes] = useState<Record<string, string>>({});
 
@@ -62,6 +63,11 @@ export function TraysSection({
   useEffect(() => {
     setTouchCodes({});
   }, [epochStep, device?.id]);
+
+  // Clear pending delete confirmation when key changes or tray collapses
+  useEffect(() => {
+    setConfirmDeleteId(null);
+  }, [device?.id, openTray]);
 
   const missingCount = backupDiff
     ? backupDiff.missingPasskeys.length + backupDiff.missingOath.length
@@ -261,23 +267,50 @@ export function TraysSection({
                 </div>
               ) : (
                 <div className="space-y-0.5">
-                  {device.passkeys.map((pk) => (
-                    <div
-                      key={pk.id}
-                      className="group flex items-center justify-between rounded-lg px-2 py-1 hover:bg-[var(--mac-row-hover)]"
-                    >
-                      <span className="truncate text-[11.5px] font-medium text-[var(--mac-text-1)]">
-                        {pk.rpId}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeletePasskey(pk.id)}
-                        className="p-0.5 text-[var(--mac-text-3)] opacity-0 hover:text-[var(--mac-red-text)] group-hover:opacity-100 cursor-pointer"
+                  {device.passkeys.map((pk) => {
+                    const confirming = confirmDeleteId === pk.id;
+                    return (
+                      <div
+                        key={pk.id}
+                        className="group flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-[var(--mac-row-hover)]"
                       >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
+                        <span className="truncate text-[11.5px] font-medium text-[var(--mac-text-1)]">
+                          {pk.rpId}
+                        </span>
+                        {confirming ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--mac-text-2)] hover:bg-[var(--mac-seg-bg)] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                onDeletePasskey(pk.id);
+                              }}
+                              className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white cursor-pointer"
+                              style={{ background: "var(--mac-red)" }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(pk.id)}
+                            className="p-0.5 text-[var(--mac-text-3)] opacity-0 hover:text-[var(--mac-red-text)] group-hover:opacity-100 cursor-pointer"
+                            title={`Remove ${pk.rpId}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                   {device.pivSlots.map((slot) => (
                     <div
                       key={slot.slot}
@@ -333,7 +366,7 @@ export function TraysSection({
                     : "var(--mac-orange-text)",
               }}
             >
-              {missingCount === 0 ? "Synced" : `-${missingCount}`}
+              {missingCount === 0 ? "Covered" : `-${missingCount}`}
             </span>
           </button>
 
