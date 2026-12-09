@@ -28,17 +28,17 @@ Hardware security only works when it's easy enough to use every day. The goal of
 
 ---
 
-## Features at a Glance
+## Features
 
-| Feature | What it is | Why it's useful |
-| :--- | :--- | :--- |
-| **Touch Guard** | 1-click toggle that mutes/unmutes the USB OTP keyboard interface (`ykman config usb --disable OTP`). | Stops accidental finger brushes (especially on YubiKey Nano) from typing `cccccc...` + Enter into Slack or code, while keeping Passkeys, 2FA, and PIV active. |
-| **2FA Codes (OATH)** | Classic 6-digit rotating TOTP codes stored on your YubiKey hardware (like Google Authenticator, without a phone). | Filter and 1-click copy codes right from the menu bar with a live 30s countdown and touch-credential unlock. |
-| **Passkeys (FIDO2)** | Passwordless tap-to-sign-in logins (GitHub, Google, AWS, Stripe) stored on the key. | Track slot usage (`25` on older keys, `100` on fw 5.7+) and delete unused passkeys before your key fills up. |
-| **Certs (PIV)** | Hardware digital ID certificates in slots `9a`, `9c`, `9d`, `9e` (SSH logins, Git commit signing, corporate VPN). | Displays active slots, algorithms (`ECCP256`), and days left before expiry so you don't get locked out. |
-| **FIDO PIN** | Hardware PIN protecting your FIDO2 Passkeys from unauthorized use or inspection. | Lock/unlock passkey listing and cleanup on demand without leaving the popover. |
-| **Backup Diff** | Offline comparison between your Primary and Backup YubiKeys (stores non-secret metadata locally). | Spots exactly which Passkeys and 2FA accounts are missing from your Backup key and exports a Markdown recovery checklist. |
-| **Menu Bar Telemetry** | Live status dot, slot counter, and native `window-vibrancy` Control Center popover (Light & Dark). | Stays out of your way in the top bar until clicked. |
+| Feature | What it does |
+| :--- | :--- |
+| **Touch Guard** | 1-click mute for USB OTP so accidental Nano brushes never spam chat or code. |
+| **2FA Codes (OATH)** | On-demand 6-digit TOTP codes with live 30s timer, filter, and 1-click copy. |
+| **Passkeys (FIDO2)** | Track slot limits (`25` / `100`), list domains after PIN, and 2-step delete old keys. |
+| **Certs (PIV)** | Shows active slots (`9a`–`9e`), algorithm, and expiry countdowns. |
+| **FIDO PIN** | Lock/unlock passkey access on demand (piped via `stdin`, serial-bound per key). |
+| **Backup Diff** | Offline Primary vs. Backup coverage check + Markdown recovery list export. |
+| **Menu Bar UI** | Native macOS `window-vibrancy` popover (Light & Dark) with live slot telemetry. |
 
 ---
 
