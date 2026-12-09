@@ -1,4 +1,33 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use super::types::{FidoPasskey, OathAccount, OtpSlotInfo, ParsedInfo, PivSlot};
+
+/// Computes whole days from today (UTC) until a `YYYY-MM-DD` date string.
+fn days_until_iso_date(date_str: &str) -> i64 {
+    let date_part = date_str.split_whitespace().next().unwrap_or(date_str);
+    let mut parts = date_part.split('-');
+    let (Some(y), Some(m), Some(d)) = (
+        parts.next().and_then(|s| s.parse::<i64>().ok()),
+        parts.next().and_then(|s| s.parse::<i64>().ok()),
+        parts.next().and_then(|s| s.parse::<i64>().ok()),
+    ) else {
+        return 0;
+    };
+    // Howard Hinnant's civil-from-days formula (days since 1970-01-01)
+    let y_adj = if m <= 2 { y - 1 } else { y };
+    let era = if y_adj >= 0 { y_adj } else { y_adj - 399 } / 400;
+    let yoe = y_adj - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let target_days = era * 146097 + doe - 719468;
+
+    let now_days = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|dur| (dur.as_secs() / 86400) as i64)
+        .unwrap_or(target_days);
+
+    target_days - now_days
+}
 
 /// Parse `ykman info` stdout.
 pub fn parse_ykman_info(output: &str) -> Option<ParsedInfo> {
@@ -233,7 +262,9 @@ pub fn parse_piv_info(output: &str) -> Vec<PivSlot> {
             } else if let Some(v) = trimmed.strip_prefix("Subject DN:") {
                 slot.subject = v.trim().to_string();
             } else if let Some(v) = trimmed.strip_prefix("Not after:") {
-                slot.expires_at = v.trim().to_string();
+                let expiry = v.trim().to_string();
+                slot.days_until_expiry = days_until_iso_date(&expiry);
+                slot.expires_at = expiry;
             }
         }
     }

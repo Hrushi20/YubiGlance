@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -10,7 +10,11 @@ import {
   Wifi,
 } from "lucide-react";
 import type { BackupDiffResult, YubiKeyDevice } from "../types/yubikey";
-import { generateRecoveryMarkdown, rotateMockCode } from "../lib/yubikey";
+import {
+  copyToClipboard,
+  generateRecoveryMarkdown,
+  rotateMockCode,
+} from "../lib/yubikey";
 
 export type TrayId = "codes" | "passkeys" | "diff" | null;
 
@@ -51,6 +55,11 @@ export function TraysSection({
   const [pinInput, setPinInput] = useState("");
   const [exported, setExported] = useState(false);
   const [touchCodes, setTouchCodes] = useState<Record<string, string>>({});
+
+  // Expire cached touch-protected 2FA codes on every 30s TOTP rollover or key change
+  useEffect(() => {
+    setTouchCodes({});
+  }, [epochStep, device?.id]);
 
   const missingCount = backupDiff
     ? backupDiff.missingPasskeys.length + backupDiff.missingOath.length
@@ -131,11 +140,17 @@ export function TraysSection({
                           const realCode = onRequestTouchCode
                             ? await onRequestTouchCode(item.id, label)
                             : null;
-                          setTouchCodes((prev) => ({
-                            ...prev,
-                            [item.id]:
-                              realCode ?? rotateMockCode(item.code, epochStep),
-                          }));
+                          const nextCode =
+                            realCode ??
+                            (isSimulator
+                              ? rotateMockCode(item.code, epochStep)
+                              : null);
+                          if (nextCode) {
+                            setTouchCodes((prev) => ({
+                              ...prev,
+                              [item.id]: nextCode,
+                            }));
+                          }
                         } else {
                           onCopyCode(item.id, liveCode);
                         }
@@ -214,6 +229,11 @@ export function TraysSection({
                       type="password"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && pinInput) {
+                          onUnlockPin(pinInput);
+                        }
+                      }}
                       placeholder="FIDO2 PIN"
                       className="w-40 rounded-md px-2.5 py-1 text-center font-mono text-[11.5px] text-[var(--mac-text-1)] placeholder:text-[var(--mac-text-3)] focus:outline-none"
                       style={{ background: "var(--mac-input-bg)" }}
@@ -338,10 +358,11 @@ export function TraysSection({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(
+                onClick={async () => {
+                  const ok = await copyToClipboard(
                     generateRecoveryMarkdown(vaultDevices, backupDiff),
                   );
+                  if (!ok) return;
                   setExported(true);
                   setTimeout(() => setExported(false), 1400);
                 }}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Moon, Sun, Usb } from "lucide-react";
 import type { BackupDiffResult, YubiKeyDevice } from "../types/yubikey";
-import { rotateMockCode } from "../lib/yubikey";
+import { copyToClipboard, rotateMockCode } from "../lib/yubikey";
 import { YubiKeyIllustration } from "./YubiKeyIllustration";
 import { MiniRing } from "./MiniRing";
 import { ActionTiles } from "./ActionTiles";
@@ -16,6 +16,7 @@ interface Props {
   onToggleTheme: () => void;
   onToggleOtpGuard: (otpUsbEnabled: boolean) => void;
   onUnlockFidoPin?: (pin?: string) => void;
+  onLockFidoPin?: () => void;
   onRequestTouchCode?: (id: string, label: string) => Promise<string | null>;
   onDeletePasskey: (passkeyId: string) => void;
 }
@@ -29,6 +30,7 @@ export function ControlCenterPopover({
   onToggleTheme,
   onToggleOtpGuard,
   onUnlockFidoPin,
+  onLockFidoPin,
   onRequestTouchCode,
   onDeletePasskey,
 }: Props) {
@@ -43,14 +45,22 @@ export function ControlCenterPopover({
     return () => clearInterval(id);
   }, []);
 
+  // Auto-switch away from 2FA tray when a FIDO-only key (Bio / Security Key) is connected
+  useEffect(() => {
+    if (device && !device.capacities.oath.supported && openTray === "codes") {
+      setOpenTray("passkeys");
+    }
+  }, [device, openTray]);
+
   const epochStep = Math.floor(nowSec / 30);
   const secondsLeft = 30 - (nowSec % 30);
 
   const toggleTray = (tray: TrayId) =>
     setOpenTray((prev) => (prev === tray ? null : tray));
 
-  const copyCode = (id: string, code: string) => {
-    navigator.clipboard?.writeText(code);
+  const copyCode = async (id: string, code: string) => {
+    const ok = await copyToClipboard(code);
+    if (!ok) return;
     setCopiedId(id);
     setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1100);
   };
@@ -83,8 +93,9 @@ export function ControlCenterPopover({
           {device && (
             <button
               type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(device.serial);
+              onClick={async () => {
+                const ok = await copyToClipboard(device.serial);
+                if (!ok) return;
                 setCopiedSerial(true);
                 setTimeout(() => setCopiedSerial(false), 1100);
               }}
@@ -218,7 +229,17 @@ export function ControlCenterPopover({
               quickOath && quickCode && copyCode("quick", quickCode)
             }
             onOpenDiff={() => toggleTray("diff")}
-            onTogglePin={() => setPinUnlocked((v) => !v)}
+            onTogglePin={() => {
+              if (pinUnlocked) {
+                setPinUnlocked(false);
+                onLockFidoPin?.();
+              } else if (isSimulator) {
+                setPinUnlocked(true);
+              } else {
+                // Real/test-server mode: open Passkeys tray so user enters actual PIN
+                setOpenTray("passkeys");
+              }
+            }}
           />
         </>
       )}

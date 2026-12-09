@@ -48,8 +48,12 @@ function createTauriAdapter(): YubiKeyAdapter {
         return false;
       }
     },
-    async fetchTouchCode() {
-      return null;
+    async fetchTouchCode(label: string) {
+      try {
+        return await invoke<string | null>("fetch_oath_touch_code", { label });
+      } catch {
+        return null;
+      }
     },
   };
 }
@@ -205,6 +209,36 @@ export function generateRecoveryMarkdown(
   }
 
   return lines.join("\n");
+}
+
+/** Reliable clipboard copy that works in Tauri, localhost, HTTPS, AND plain HTTP (e.g. Tailscale IP). */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+
+  if (typeof document === "undefined") return false;
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "-9999px";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(textarea);
+  return ok;
 }
 
 /** Deterministic mock TOTP code rotator for Simulator Mode */

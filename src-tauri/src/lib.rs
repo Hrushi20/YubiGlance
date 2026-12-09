@@ -24,13 +24,19 @@ fn delete_passkey(credential_id: String, fido_pin: String) -> bool {
     ykman::delete_fido_passkey(&credential_id, &fido_pin)
 }
 
+#[tauri::command]
+fn fetch_oath_touch_code(label: String) -> Option<String> {
+    ykman::fetch_oath_touch_code(&label)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             scan_yubikey,
             toggle_otp_interface,
-            delete_passkey
+            delete_passkey,
+            fetch_oath_touch_code
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

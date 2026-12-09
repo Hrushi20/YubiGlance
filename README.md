@@ -15,19 +15,17 @@ Hardware security only works when it's easy enough to use every day. The goal of
 
 ---
 
-## Features
+## Features at a Glance
 
-* **Live Menu Bar Telemetry:** Crisp status indicator and slot count right in the macOS top bar—stays out of the way until clicked.
-* **Native macOS Control Center UI:** True frosted vibrancy (`NSVisualEffectMaterial::Popover`), SF Pro typography, and automatic Light / Dark appearance support.
-* **2×2 Instant Action Tiles:**
-  * **Touch Guard:** One-click toggle to mute/unmute the USB OTP keyboard interface so brushing a Nano key doesn't paste random strings into chat or code.
-  * **Quick 2FA Copy:** Live rotating 6-digit TOTP code right on the tile with 1-click copy.
-  * **Backup Sync:** At-a-glance sync percentage comparing your Primary and Backup keys.
-  * **FIDO PIN Lock:** Unlock/lock discoverable passkey inspection on demand.
-* **Collapsible Trays:**
-  * **2FA Codes:** Instant filter, live 30-second countdown, 1-click copy, and touch-credential unlock.
-  * **Passkeys & Certs:** Inspect/remove discoverable FIDO2 passkeys and monitor PIV certificate expiration dates.
-  * **Offline Backup Diff:** Compare Primary vs. Backup key snapshots (stored locally, zero secrets) and export a clean Markdown recovery inventory.
+| Feature | What it is | Why it's useful |
+| :--- | :--- | :--- |
+| **Touch Guard** | 1-click toggle that mutes/unmutes the USB OTP keyboard interface (`ykman config usb --disable OTP`). | Stops accidental finger brushes (especially on YubiKey Nano) from typing `cccccc...` + Enter into Slack or code, while keeping Passkeys, 2FA, and PIV active. |
+| **2FA Codes (OATH)** | Classic 6-digit rotating TOTP codes stored on your YubiKey hardware (like Google Authenticator, without a phone). | Filter and 1-click copy codes right from the menu bar with a live 30s countdown and touch-credential unlock. |
+| **Passkeys (FIDO2)** | Passwordless tap-to-sign-in logins (GitHub, Google, AWS, Stripe) stored on the key. | Track slot usage (`25` on older keys, `100` on fw 5.7+) and delete unused passkeys before your key fills up. |
+| **Certs (PIV)** | Hardware digital ID certificates in slots `9a`, `9c`, `9d`, `9e` (SSH logins, Git commit signing, corporate VPN). | Displays active slots, algorithms (`ECCP256`), and days left before expiry so you don't get locked out. |
+| **FIDO PIN** | Hardware PIN protecting your FIDO2 Passkeys from unauthorized use or inspection. | Lock/unlock passkey listing and cleanup on demand without leaving the popover. |
+| **Backup Diff** | Offline comparison between your Primary and Backup YubiKeys (stores non-secret metadata locally). | Spots exactly which Passkeys and 2FA accounts are missing from your Backup key and exports a Markdown recovery checklist. |
+| **Menu Bar Telemetry** | Live status dot, slot counter, and native `window-vibrancy` Control Center popover (Light & Dark). | Stays out of your way in the top bar until clicked. |
 
 ---
 

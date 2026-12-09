@@ -80,6 +80,14 @@ export default function App() {
     await refreshHardware(pin);
   };
 
+  const handleLockFidoPin = async () => {
+    setFidoPin(undefined);
+    if (hardwareAdapter) {
+      const found = await hardwareAdapter.scan(undefined);
+      setRealDevice(found);
+    }
+  };
+
   const handleRequestTouchCode = async (_id: string, label: string) => {
     if (!hardwareAdapter) return null;
     return hardwareAdapter.fetchTouchCode(label);
@@ -129,6 +137,7 @@ export default function App() {
         onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         onToggleOtpGuard={handleToggleOtpGuard}
         onUnlockFidoPin={handleUnlockFidoPin}
+        onLockFidoPin={handleLockFidoPin}
         onRequestTouchCode={handleRequestTouchCode}
         onDeletePasskey={handleDeletePasskey}
       />

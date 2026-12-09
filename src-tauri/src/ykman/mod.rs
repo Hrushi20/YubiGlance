@@ -88,10 +88,21 @@ pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
         Vec::new()
     };
 
+    // Always query OTP slots when supported, or preserve placeholder slot info
+    // when USB OTP is muted so the user can still toggle Touch Guard back off.
+    let supports_otp = !info.model.to_lowercase().contains("security key")
+        && !info.model.to_lowercase().contains("bio");
     let otp_slots = if info.otp_usb_enabled {
         run_ykman(&["otp", "info"])
             .map(|o| parse_otp_info(&o))
             .unwrap_or_default()
+    } else if supports_otp {
+        vec![types::OtpSlotInfo {
+            slot: 1,
+            trigger: "Short Touch".to_string(),
+            configured: true,
+            type_label: "Muted (USB OTP off)".to_string(),
+        }]
     } else {
         Vec::new()
     };
@@ -161,4 +172,9 @@ pub fn delete_fido_passkey(credential_id: &str, fido_pin: &str) -> bool {
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
+}
+
+pub fn fetch_oath_touch_code(label: &str) -> Option<String> {
+    let out = run_ykman(&["oath", "accounts", "code", label])?;
+    parse_oath_codes(&out).into_iter().next().map(|a| a.code)
 }
