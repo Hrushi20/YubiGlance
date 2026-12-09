@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Inter", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo,
+    monospace;
+}
+
+:root,
+[data-theme="light"] {
+  --mac-popover-bg: rgba(245, 245, 247, 0.78);
+  --mac-popover-border: rgba(0, 0, 0, 0.12);
+  --mac-popover-inset: rgba(255, 255, 255, 0.75);
+  --mac-card: rgba(255, 255, 255, 0.66);
+  --mac-card-hover: rgba(255, 255, 255, 0.9);
+  --mac-card-border: rgba(0, 0, 0, 0.065);
+  --mac-row-hover: rgba(0, 0, 0, 0.045);
+  --mac-separator: rgba(0, 0, 0, 0.075);
+  --mac-seg-bg: rgba(0, 0, 0, 0.06);
+  --mac-seg-active: rgba(255, 255, 255, 0.95);
+  --mac-seg-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --mac-input-bg: rgba(0, 0, 0, 0.055);
+  --mac-track: rgba(0, 0, 0, 0.085);
+  --mac-text-1: #1d1d1f;
+  --mac-text-2: rgba(29, 29, 31, 0.64);
+  --mac-text-3: rgba(29, 29, 31, 0.42);
+  --mac-accent: #007aff;
+  --mac-accent-soft: rgba(0, 122, 255, 0.12);
+  --mac-green: #28cd41;
+  --mac-green-text: #1c8c2e;
+  --mac-green-soft: rgba(40, 205, 65, 0.13);
+  --mac-orange: #ff9500;
+  --mac-orange-text: #b86600;
+  --mac-orange-soft: rgba(255, 149, 0, 0.13);
+  --mac-red: #ff3b30;
+  --mac-red-text: #c9251d;
+  --mac-red-soft: rgba(255, 59, 48, 0.12);
+  --mac-menubar-bg: rgba(248, 248, 250, 0.62);
+  --mac-menubar-text: #1d1d1f;
+}
+
+[data-theme="dark"] {
+  --mac-popover-bg: rgba(34, 34, 38, 0.76);
+  --mac-popover-border: rgba(255, 255, 255, 0.14);
+  --mac-popover-inset: rgba(255, 255, 255, 0.08);
+  --mac-card: rgba(255, 255, 255, 0.065);
+  --mac-card-hover: rgba(255, 255, 255, 0.1);
+  --mac-card-border: rgba(255, 255, 255, 0.075);
+  --mac-row-hover: rgba(255, 255, 255, 0.065);
+  --mac-separator: rgba(255, 255, 255, 0.09);
+  --mac-seg-bg: rgba(0, 0, 0, 0.28);
+  --mac-seg-active: rgba(255, 255, 255, 0.16);
+  --mac-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  --mac-input-bg: rgba(0, 0, 0, 0.24);
+  --mac-track: rgba(255, 255, 255, 0.11);
+  --mac-text-1: rgba(255, 255, 255, 0.92);
+  --mac-text-2: rgba(255, 255, 255, 0.58);
+  --mac-text-3: rgba(255, 255, 255, 0.36);
+  --mac-accent: #0a84ff;
+  --mac-accent-soft: rgba(10, 132, 255, 0.18);
+  --mac-green: #30d158;
+  --mac-green-text: #30d158;
+  --mac-green-soft: rgba(48, 209, 88, 0.16);
+  --mac-orange: #ff9f0a;
+  --mac-orange-text: #ff9f0a;
+  --mac-orange-soft: rgba(255, 159, 10, 0.16);
+  --mac-red: #ff453a;
+  --mac-red-text: #ff6961;
+  --mac-red-soft: rgba(255, 69, 58, 0.16);
+  --mac-menubar-bg: rgba(24, 24, 28, 0.52);
+  --mac-menubar-text: rgba(255, 255, 255, 0.92);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    letter-spacing: -0.011em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Native macOS vibrancy glass surface */
+.mac-popover {
+  background: var(--mac-popover-bg);
+  backdrop-filter: blur(42px) saturate(190%);
+  -webkit-backdrop-filter: blur(42px) saturate(190%);
+  border: 0.5px solid var(--mac-popover-border);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.28),
+    0 4px 14px rgba(0, 0, 0, 0.12),
+    inset 0 0.5px 0 var(--mac-popover-inset);
+  color: var(--mac-text-1);
+}
+
+/* Inside real Tauri window with NSVisualEffectMaterial::Popover, let macOS draw the glass */
+.mac-popover-native {
+  background: transparent;
+  color: var(--mac-text-1);
+}
+
+.mac-group {
+  background: var(--mac-card);
+  border: 0.5px solid var(--mac-card-border);
+  border-radius: 11px;
+}
+
+.mac-divider {
+  border-color: var(--mac-separator);
+}
+
+/* Subtle macOS overlay scrollbars */
+.mac-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.mac-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mac-scroll::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.28);
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+}
+.mac-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.45);
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+}
+
+/* Authentic macOS desktop wallpapers for browser preview so vibrancy is genuinely visible */
+.mac-wallpaper-light {
+  background:
+    radial-gradient(circle at 18% 22%, #a8d0f0 0%, transparent 48%),
+    radial-gradient(circle at 82% 18%, #f3c8b2 0%, transparent 45%),
+    radial-gradient(circle at 65% 82%, #c9d9ee 0%, transparent 52%),
+    linear-gradient(155deg, #d7e4f2 0%, #e9dfd9 52%, #cfdced 100%);
+}
+
+.mac-wallpaper-dark {
+  background:
+    radial-gradient(circle at 20% 24%, #1f3d68 0%, transparent 48%),
+    radial-gradient(circle at 80% 20%, #4b2d52 0%, transparent 45%),
+    radial-gradient(circle at 60% 85%, #16324a 0%, transparent 50%),
+    linear-gradient(155deg, #0f1726 0%, #1c192b 52%, #111b29 100%);
+}
