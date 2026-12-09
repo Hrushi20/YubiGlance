@@ -86,38 +86,6 @@ YK_TEST_MODE=real node tests/test-server/server.mjs
 
 ---
 
-## Architecture
-
-```text
-src/
-  App.tsx                        # Menu bar preview stage (browser) & Tauri root
-  components/
-    ControlCenterPopover.tsx     # Main popover composer
-    ActionTiles.tsx              # 2x2 instant Control Center action tiles
-    TraysSection.tsx             # Collapsible 2FA, Passkeys & Backup Diff trays
-    YubiKeyIllustration.tsx      # Hardware SVG silhouettes
-    MiniRing.tsx                 # Capacity ring gauge
-  lib/yubikey.ts                 # Pluggable adapter (Tauri / Test-Server / Simulator)
-  data/mockKeys.ts               # Multi-model simulator fixtures
-  types/yubikey.ts               # Shared TypeScript models
-src-tauri/
-  src/
-    lib.rs                       # Tauri setup, window-vibrancy, tray & commands
-    ykman/
-      mod.rs                     # Sidecar/CLI resolver & hardware scan facade
-      parsers.rs                 # Pure stdout parsers + unit tests
-      types.rs                   # Serializable structs matching TS models
-  tauri.sidecar.conf.json        # Release merge config for bundled ykman sidecar
-scripts/
-  bundle-ykman.sh                # Packages standalone ykman sidecar binary
-tests/
-  yubikey.spec.ts                # UI & Simulator E2E tests
-  test-server-integration.spec.ts# Real subprocess CLI integration tests
-  test-server/                   # Test-only HTTP bridge & fake-ykman CLI
-```
-
----
-
 ## Contributing
 
 Contributions, bug reports, and real `ykman` output samples from different YubiKey models (5C NFC, Nano, Bio, 5Ci, Security Key) are very welcome!

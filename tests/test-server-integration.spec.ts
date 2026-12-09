@@ -51,6 +51,14 @@ test.describe("Test-Server Real CLI Integration (fake-ykman subprocess)", () => 
 
     await awsRow.click();
     await expect(awsRow).toContainText("739 204");
+
+    // Close 2FA tray -> Quick 2FA tile stays enabled and fetches single code on click
+    await page.getByRole("button", { name: /2FA Codes/ }).click();
+    const quickTile = page.getByRole("button", { name: /GitHub/ }).first();
+    await expect(quickTile).toBeEnabled();
+    await expect(quickTile).toContainText("Tap to copy");
+    await quickTile.click();
+    await expect(quickTile).toContainText("Copied");
   });
 
   test("FIDO PIN unlock lists real passkeys and deletion persists across reload", async ({

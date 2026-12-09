@@ -92,9 +92,16 @@ if (args[0] === "fido" && args[1] === "info") {
   process.exit(0);
 }
 
+function readPinArg(argv) {
+  if (argv.includes("--pin-stdin")) {
+    return fs.readFileSync(0, "utf8").split(/\r?\n/)[0] || "";
+  }
+  const pinIdx = argv.indexOf("--pin");
+  return pinIdx >= 0 ? argv[pinIdx + 1] : "";
+}
+
 if (args[0] === "fido" && args[1] === "credentials" && args[2] === "list") {
-  const pinIdx = args.indexOf("--pin");
-  const pin = pinIdx >= 0 ? args[pinIdx + 1] : "";
+  const pin = readPinArg(args);
   if (pin !== state.fidoPin) {
     console.error("Error: Invalid PIN");
     process.exit(1);
@@ -107,8 +114,7 @@ if (args[0] === "fido" && args[1] === "credentials" && args[2] === "list") {
 
 if (args[0] === "fido" && args[1] === "credentials" && args[2] === "delete") {
   const credId = args[3];
-  const pinIdx = args.indexOf("--pin");
-  const pin = pinIdx >= 0 ? args[pinIdx + 1] : "";
+  const pin = readPinArg(args);
   if (pin !== state.fidoPin) {
     console.error("Error: Invalid PIN");
     process.exit(1);

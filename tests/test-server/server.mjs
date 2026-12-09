@@ -14,14 +14,16 @@ const PORT = Number(process.env.YK_TEST_PORT || 4120);
 const MODE = process.env.YK_TEST_MODE || "fake-ykman";
 const FAKE_BIN = path.join(__dirname, "fake-ykman.mjs");
 
-function runYkman(args) {
+function runYkman(args, stdinInput) {
+  const opts = {
+    encoding: "utf8",
+    ...(stdinInput !== undefined ? { input: `${stdinInput}\n` } : {}),
+  };
   try {
     if (MODE === "real") {
-      return execFileSync("ykman", args, { encoding: "utf8" });
+      return execFileSync("ykman", args, opts);
     }
-    return execFileSync(process.execPath, [FAKE_BIN, ...args], {
-      encoding: "utf8",
-    });
+    return execFileSync(process.execPath, [FAKE_BIN, ...args], opts);
   } catch {
     return null;
   }
@@ -215,7 +217,10 @@ function scanDevice(pin, expectedSerial) {
   let passkeys = [];
   let fidoPinError = null;
   if (has("FIDO2") && pin && expectedSerial && expectedSerial === info.serial) {
-    const rawCreds = runYkman(["fido", "credentials", "list", "--pin", pin]);
+    const rawCreds =
+      MODE === "real"
+        ? runYkman(["fido", "credentials", "list", "--pin", pin])
+        : runYkman(["fido", "credentials", "list", "--pin-stdin"], pin);
     if (rawCreds === null) {
       fidoPinError = "Invalid FIDO2 PIN";
     } else {
@@ -336,15 +341,20 @@ const server = http.createServer(async (req, res) => {
       return send(200, { ok: false });
     }
     const ok =
-      runYkman([
-        "fido",
-        "credentials",
-        "delete",
-        credentialId,
-        "--pin",
-        fidoPin || "",
-        "--force",
-      ]) !== null;
+      (MODE === "real"
+        ? runYkman([
+            "fido",
+            "credentials",
+            "delete",
+            credentialId,
+            "--pin",
+            fidoPin || "",
+            "--force",
+          ])
+        : runYkman(
+            ["fido", "credentials", "delete", credentialId, "--pin-stdin", "--force"],
+            fidoPin || "",
+          )) !== null;
     return send(200, { ok });
   }
 

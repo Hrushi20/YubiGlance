@@ -96,7 +96,9 @@ export function ActionTiles({
               ? "Copied"
               : quickCode
                 ? `${quickCode.slice(0, 3)} ${quickCode.slice(3)}`
-                : "None"}
+                : quickOathIssuer
+                  ? "Tap to copy"
+                  : "None"}
           </div>
         </div>
       </button>

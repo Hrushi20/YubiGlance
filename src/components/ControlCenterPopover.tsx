@@ -39,9 +39,10 @@ export function ControlCenterPopover({
   const [openTray, setOpenTray] = useState<TrayId>("codes");
   const [pinUnlocked, setPinUnlocked] = useState(isSimulator);
   const [pinError, setPinError] = useState<string | null>(null);
-  const [liveOathAccounts, setLiveOathAccounts] = useState<OathAccount[] | null>(
-    null,
-  );
+  const [liveOathState, setLiveOathState] = useState<{
+    serial: string;
+    accounts: OathAccount[];
+  } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedSerial, setCopiedSerial] = useState(false);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -70,24 +71,40 @@ export function ControlCenterPopover({
   const secondsLeft = 30 - (nowSec % 30);
 
   // Fetch transient live 6-digit OATH codes ONLY when the 2FA tray is open,
-  // and clear them from memory as soon as the tray closes.
+  // clear immediately on key swap/close, and bind results to the exact serial
+  // so old codes can never flash on a newly inserted key.
   useEffect(() => {
-    if (isSimulator || !device?.capacities.oath.supported || openTray !== "codes") {
-      setLiveOathAccounts(null);
+    const activeSerial = device?.serial;
+    setLiveOathState(null);
+    if (
+      isSimulator ||
+      !activeSerial ||
+      !device?.capacities.oath.supported ||
+      openTray !== "codes"
+    ) {
       return;
     }
     let cancelled = false;
     onFetchOathCodes?.().then((accounts) => {
-      if (!cancelled && accounts) setLiveOathAccounts(accounts);
+      if (!cancelled && accounts) {
+        setLiveOathState({ serial: activeSerial, accounts });
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [isSimulator, device?.id, device?.capacities.oath.supported, openTray, epochStep, onFetchOathCodes]);
+  }, [
+    isSimulator,
+    device?.serial,
+    device?.capacities.oath.supported,
+    openTray,
+    epochStep,
+    onFetchOathCodes,
+  ]);
 
   const effectiveDevice =
-    device && liveOathAccounts
-      ? { ...device, oathAccounts: liveOathAccounts }
+    device && liveOathState && liveOathState.serial === device.serial
+      ? { ...device, oathAccounts: liveOathState.accounts }
       : device;
 
   const toggleTray = (tray: TrayId) =>
@@ -101,12 +118,28 @@ export function ControlCenterPopover({
   };
 
   const quickOath =
-    effectiveDevice?.oathAccounts.find((a) => !a.requiresTouch && a.code) ?? null;
+    effectiveDevice?.oathAccounts.find((a) => !a.requiresTouch) ?? null;
   const quickCode = quickOath
     ? isSimulator
       ? rotateMockCode(quickOath.code, epochStep)
-      : quickOath.code
+      : quickOath.code || null
     : null;
+
+  const handleCopyQuick = async () => {
+    if (!quickOath) return;
+    if (quickCode) {
+      await copyCode("quick", quickCode);
+      return;
+    }
+    // 2FA tray is closed: fetch ONLY this single account's code on demand
+    const label = quickOath.account
+      ? `${quickOath.issuer}:${quickOath.account}`
+      : quickOath.issuer;
+    const fetched = await onRequestTouchCode?.(quickOath.id, label);
+    if (fetched) {
+      await copyCode("quick", fetched);
+    }
+  };
 
   const missingCount = backupDiff
     ? backupDiff.missingPasskeys.length + backupDiff.missingOath.length
@@ -261,9 +294,7 @@ export function ControlCenterPopover({
             missingCount={missingCount}
             pinUnlocked={pinUnlocked}
             onToggleOtpGuard={() => onToggleOtpGuard(!device.otpUsbEnabled)}
-            onCopyQuick={() =>
-              quickOath && quickCode && copyCode("quick", quickCode)
-            }
+            onCopyQuick={handleCopyQuick}
             onOpenDiff={() => toggleTray("diff")}
             onTogglePin={() => {
               if (pinUnlocked) {

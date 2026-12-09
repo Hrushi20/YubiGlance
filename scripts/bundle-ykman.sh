@@ -15,11 +15,18 @@ echo "Building standalone ykman sidecar for $TARGET_TRIPLE..."
 python3 -m venv "$BUILD_VENV"
 "$BUILD_VENV/bin/pip" install --quiet --upgrade pip yubikey-manager pyinstaller
 
-# Create tiny entrypoint that invokes ykman CLI
+# Create tiny entrypoint that invokes ykman CLI and supports `--pin-stdin`
+# so the FIDO PIN is piped over stdin and never appears in OS process argv.
 ENTRYPOINT="$BUILD_VENV/ykman_entry.py"
 cat <<'EOF' > "$ENTRYPOINT"
+import sys
 from ykman._cli.__main__ import main
+
 if __name__ == "__main__":
+    if "--pin-stdin" in sys.argv:
+        idx = sys.argv.index("--pin-stdin")
+        pin = sys.stdin.readline().rstrip("\r\n")
+        sys.argv[idx : idx + 1] = ["--pin", pin]
     main()
 EOF
 

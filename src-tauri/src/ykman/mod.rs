@@ -1,8 +1,9 @@
 pub mod parsers;
 pub mod types;
 
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use parsers::{
     parse_fido_credentials, parse_fido_info, parse_oath_codes, parse_oath_list, parse_otp_info,
@@ -69,6 +70,27 @@ fn run_ykman(args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
+/// Runs `ykman` and pipes `stdin_data` over stdin so secrets (like FIDO PINs)
+/// never appear in OS process arguments (`ps` / `/proc/<pid>/cmdline`).
+fn run_ykman_with_stdin(args: &[&str], stdin_data: &str) -> Option<String> {
+    let bin = resolve_ykman_bin()?;
+    let mut child = Command::new(bin)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = writeln!(stdin, "{stdin_data}");
+    }
+    let out = child.wait_with_output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
 pub fn scan_connected_device(
     fido_pin: Option<&str>,
     expected_serial: Option<&str>,
@@ -105,7 +127,7 @@ pub fn scan_connected_device(
 
     let (passkeys, fido_pin_error) = match (supports_fido, fido_pin, serial_matches) {
         (true, Some(pin), true) if !pin.is_empty() => {
-            match run_ykman(&["fido", "credentials", "list", "--pin", pin]) {
+            match run_ykman_with_stdin(&["fido", "credentials", "list", "--pin-stdin"], pin) {
                 Some(out) => (parse_fido_credentials(&out), None),
                 None => (Vec::new(), Some("Invalid FIDO2 PIN".to_string())),
             }
@@ -214,22 +236,18 @@ pub fn delete_fido_passkey(
     if info.serial != expected_serial {
         return false;
     }
-    let Some(bin) = resolve_ykman_bin() else {
-        return false;
-    };
-    Command::new(bin)
-        .args([
+    run_ykman_with_stdin(
+        &[
             "fido",
             "credentials",
             "delete",
             credential_id,
-            "--pin",
-            fido_pin,
+            "--pin-stdin",
             "--force",
-        ])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        ],
+        fido_pin,
+    )
+    .is_some()
 }
 
 pub fn fetch_oath_codes() -> Vec<OathAccount> {
