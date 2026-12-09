@@ -101,12 +101,14 @@ pub fn scan_connected_device(
     let (supports_fido, supports_oath, supports_piv, supports_pgp) =
         (has("FIDO2"), has("OATH"), has("PIV"), has("OpenPGP"));
 
+    let serial = info.serial.as_str();
+
     // Inventory scan lists OATH account labels only — live 6-digit codes are
     // fetched strictly on demand via `fetch_oath_codes()` when 2FA tray is open.
     // If `oath accounts list` fails (e.g. OATH password-protected), surface
     // `oath_password_required = true` instead of silently showing 0 accounts.
     let (oath_accounts, oath_password_required) = if supports_oath {
-        match run_ykman(&["oath", "accounts", "list"]) {
+        match run_ykman(&["--device", serial, "oath", "accounts", "list"]) {
             Some(o) => (parse_oath_list(&o), false),
             None => (Vec::new(), true),
         }
@@ -115,23 +117,31 @@ pub fn scan_connected_device(
     };
 
     let (fido_pin_set, fido_remaining) = if supports_fido {
-        run_ykman(&["fido", "info"])
+        run_ykman(&["--device", serial, "fido", "info"])
             .map(|o| parse_fido_info(&o))
             .unwrap_or((false, None))
     } else {
         (false, None)
     };
 
-    // Safety guard: NEVER send a FIDO PIN if the connected key's serial does
-    // not match `expected_serial` (prevents consuming PIN retries after key swap).
+    // Safety guard: bind the FIDO PIN operation directly to `expected_serial`
+    // via `ykman --device <SERIAL>` to eliminate TOCTOU key-swap races.
     let serial_matches = expected_serial
-        .map(|expected| expected == info.serial)
+        .map(|expected| expected == serial)
         .unwrap_or(false);
 
     let (passkeys, fido_pin_error) = match (supports_fido, fido_pin, serial_matches) {
         (true, Some(pin), true) if !pin.is_empty() => {
             match run_ykman_with_stdin(
-                &["fido", "credentials", "list", "--csv", "--pin-stdin"],
+                &[
+                    "--device",
+                    serial,
+                    "fido",
+                    "credentials",
+                    "list",
+                    "--csv",
+                    "--pin-stdin",
+                ],
                 pin,
             ) {
                 Some(out) => (parse_fido_credentials(&out), None),
@@ -150,7 +160,7 @@ pub fn scan_connected_device(
     };
 
     let piv_slots = if supports_piv {
-        run_ykman(&["piv", "info"])
+        run_ykman(&["--device", serial, "piv", "info"])
             .map(|o| parse_piv_info(&o))
             .unwrap_or_default()
     } else {
@@ -162,7 +172,7 @@ pub fn scan_connected_device(
     let supports_otp = !info.model.to_lowercase().contains("security key")
         && !info.model.to_lowercase().contains("bio");
     let otp_slots = if info.otp_usb_enabled {
-        run_ykman(&["otp", "info"])
+        run_ykman(&["--device", serial, "otp", "info"])
             .map(|o| parse_otp_info(&o))
             .unwrap_or_default()
     } else if supports_otp {
@@ -237,14 +247,12 @@ pub fn delete_fido_passkey(
     fido_pin: &str,
     expected_serial: &str,
 ) -> bool {
-    let Some(info) = run_ykman(&["info"]).and_then(|o| parse_ykman_info(&o)) else {
-        return false;
-    };
-    if info.serial != expected_serial {
-        return false;
-    }
+    // Pass `--device <expected_serial>` directly to `ykman` so deletion can
+    // never target a swapped key even under a key-swap race.
     run_ykman_with_stdin(
         &[
+            "--device",
+            expected_serial,
             "fido",
             "credentials",
             "delete",

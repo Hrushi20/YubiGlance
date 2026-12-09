@@ -280,8 +280,11 @@ function scanDevice(pin, expectedSerial) {
   if (has("FIDO2") && pin && expectedSerial && expectedSerial === info.serial) {
     const rawCreds =
       MODE === "real"
-        ? runYkman(["fido", "credentials", "list", "--csv", "--pin", pin])
-        : runYkman(["fido", "credentials", "list", "--csv", "--pin-stdin"], pin);
+        ? runYkman(["--device", expectedSerial, "fido", "credentials", "list", "--csv", "--pin", pin])
+        : runYkman(
+            ["--device", expectedSerial, "fido", "credentials", "list", "--csv", "--pin-stdin"],
+            pin,
+          );
     if (rawCreds === null) {
       fidoPinError = "Invalid FIDO2 PIN";
     } else {
@@ -397,14 +400,14 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/api/delete-passkey" && req.method === "POST") {
     const { credentialId, fidoPin, expectedSerial } = await readJsonBody(req);
-    const infoRaw = runYkman(["info"]);
-    const info = infoRaw ? parseInfo(infoRaw) : null;
-    if (!info || !expectedSerial || info.serial !== expectedSerial) {
+    if (!expectedSerial) {
       return send(200, { ok: false });
     }
     const ok =
       (MODE === "real"
         ? runYkman([
+            "--device",
+            expectedSerial,
             "fido",
             "credentials",
             "delete",
@@ -414,7 +417,16 @@ const server = http.createServer(async (req, res) => {
             "--force",
           ])
         : runYkman(
-            ["fido", "credentials", "delete", credentialId, "--pin-stdin", "--force"],
+            [
+              "--device",
+              expectedSerial,
+              "fido",
+              "credentials",
+              "delete",
+              credentialId,
+              "--pin-stdin",
+              "--force",
+            ],
             fidoPin || "",
           )) !== null;
     return send(200, { ok });

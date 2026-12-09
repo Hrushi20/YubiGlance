@@ -44,8 +44,19 @@ function saveState(state) {
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
 }
 
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
 const state = loadState();
+
+// Support `ykman --device <SERIAL> ...` device targeting (eliminates TOCTOU races)
+let args = rawArgs;
+if (args[0] === "--device") {
+  const requestedSerial = args[1];
+  if (requestedSerial !== state.serial) {
+    console.error(`Error: Failed to connect to YubiKey with serial ${requestedSerial}`);
+    process.exit(1);
+  }
+  args = args.slice(2);
+}
 
 if (args[0] === "--reset") {
   saveState(structuredClone(DEFAULT_STATE));
