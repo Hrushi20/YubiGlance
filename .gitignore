@@ -6,4 +6,6 @@ src-tauri/target
 src-tauri/gen
 src-tauri/binaries
 .ykman-build-venv
+playwright-report
+test-results
 .DS_Store
