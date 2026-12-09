@@ -80,6 +80,7 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ enabled }),
         });
+        if (!res.ok) return false;
         const data = (await res.json()) as { ok: boolean };
         return Boolean(data.ok);
       } catch {
@@ -93,6 +94,7 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ credentialId, fidoPin }),
         });
+        if (!res.ok) return false;
         const data = (await res.json()) as { ok: boolean };
         return Boolean(data.ok);
       } catch {
@@ -106,6 +108,7 @@ function createTestServerAdapter(baseUrl: string): YubiKeyAdapter {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ label }),
         });
+        if (!res.ok) return null;
         const data = (await res.json()) as { code: string | null };
         return data.code;
       } catch {

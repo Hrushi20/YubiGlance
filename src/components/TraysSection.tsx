@@ -26,6 +26,7 @@ interface Props {
   openTray: TrayId;
   onToggleTray: (tray: TrayId) => void;
   pinUnlocked: boolean;
+  pinError?: string | null;
   onUnlockPin: (pin?: string) => void;
   secondsLeft: number;
   epochStep: number;
@@ -43,6 +44,7 @@ export function TraysSection({
   openTray,
   onToggleTray,
   pinUnlocked,
+  pinError,
   onUnlockPin,
   secondsLeft,
   epochStep,
@@ -247,6 +249,15 @@ export function TraysSection({
                   >
                     Unlock FIDO PIN
                   </button>
+                  {pinError && (
+                    <span
+                      role="alert"
+                      className="text-[10.5px] font-medium"
+                      style={{ color: "var(--mac-red-text)" }}
+                    >
+                      {pinError}
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-0.5">

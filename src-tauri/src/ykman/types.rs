@@ -79,6 +79,7 @@ pub struct YubiKeyDevice {
     pub enabled_interfaces: Vec<String>,
     pub otp_usb_enabled: bool,
     pub fido_pin_set: bool,
+    pub fido_pin_error: Option<String>,
     pub capacities: DeviceCapacities,
     pub oath_accounts: Vec<OathAccount>,
     pub passkeys: Vec<FidoPasskey>,

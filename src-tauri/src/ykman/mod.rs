@@ -10,30 +10,59 @@ use parsers::{
 };
 use types::{CapacityStat, DeviceCapacities, OpenPgpStat, YubiKeyDevice};
 
-/// Resolves the bundled `ykman` sidecar binary placed next to the executable
-/// by Tauri's `externalBin`, then falls back to Homebrew / PATH for local dev.
-pub fn resolve_ykman_bin() -> PathBuf {
+/// Resolves the bundled `ykman` sidecar binary shipped inside the Tauri app.
+///
+/// In release builds (`not(debug_assertions)`), ONLY the bundled sidecar is
+/// permitted—there is NO fallback to `PATH` or Homebrew (prevents PATH
+/// hijacking and version drift on end-user machines).
+pub fn resolve_ykman_bin() -> Option<PathBuf> {
+    let target_name = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "ykman-aarch64-apple-darwin"
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        "ykman-x86_64-apple-darwin"
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "ykman-x86_64-unknown-linux-gnu"
+    } else {
+        "ykman"
+    };
+
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let bundled = dir.join("ykman");
-            if bundled.is_file() {
-                return bundled;
+            let candidates = [
+                dir.join("ykman"),
+                dir.join(target_name),
+                dir.join("../Resources/ykman"),
+                dir.join("../Resources").join(target_name),
+                dir.join("../Resources/binaries/ykman"),
+                dir.join("../Resources/binaries").join(target_name),
+            ];
+            for path in candidates {
+                if path.is_file() {
+                    return Some(path);
+                }
             }
         }
     }
 
-    for candidate in ["/opt/homebrew/bin/ykman", "/usr/local/bin/ykman"] {
-        let p = PathBuf::from(candidate);
-        if p.is_file() {
-            return p;
+    // Debug-only convenience for `npm run tauri dev` before bundling the sidecar
+    #[cfg(debug_assertions)]
+    {
+        for candidate in ["/opt/homebrew/bin/ykman", "/usr/local/bin/ykman"] {
+            let p = PathBuf::from(candidate);
+            if p.is_file() {
+                return Some(p);
+            }
         }
+        return Some(PathBuf::from("ykman"));
     }
 
-    PathBuf::from("ykman")
+    #[cfg(not(debug_assertions))]
+    None
 }
 
 fn run_ykman(args: &[&str]) -> Option<String> {
-    let out = Command::new(resolve_ykman_bin()).args(args).output().ok()?;
+    let bin = resolve_ykman_bin()?;
+    let out = Command::new(bin).args(args).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -63,13 +92,14 @@ pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
         (false, None)
     };
 
-    let passkeys = match (supports_fido, fido_pin) {
+    let (passkeys, fido_pin_error) = match (supports_fido, fido_pin) {
         (true, Some(pin)) if !pin.is_empty() => {
-            run_ykman(&["fido", "credentials", "list", "--pin", pin])
-                .map(|o| parse_fido_credentials(&o))
-                .unwrap_or_default()
+            match run_ykman(&["fido", "credentials", "list", "--pin", pin]) {
+                Some(out) => (parse_fido_credentials(&out), None),
+                None => (Vec::new(), Some("Invalid FIDO2 PIN".to_string())),
+            }
         }
-        _ => Vec::new(),
+        _ => (Vec::new(), None),
     };
 
     let fido_used = if !passkeys.is_empty() {
@@ -121,6 +151,7 @@ pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
         enabled_interfaces: info.enabled_interfaces,
         otp_usb_enabled: info.otp_usb_enabled,
         fido_pin_set,
+        fido_pin_error,
         capacities: DeviceCapacities {
             fido2: CapacityStat {
                 used: fido_used,
@@ -150,8 +181,11 @@ pub fn scan_connected_device(fido_pin: Option<&str>) -> Option<YubiKeyDevice> {
 }
 
 pub fn set_otp_usb_interface(enabled: bool) -> bool {
+    let Some(bin) = resolve_ykman_bin() else {
+        return false;
+    };
     let flag = if enabled { "--enable" } else { "--disable" };
-    Command::new(resolve_ykman_bin())
+    Command::new(bin)
         .args(["config", "usb", flag, "OTP", "--force"])
         .status()
         .map(|s| s.success())
@@ -159,7 +193,10 @@ pub fn set_otp_usb_interface(enabled: bool) -> bool {
 }
 
 pub fn delete_fido_passkey(credential_id: &str, fido_pin: &str) -> bool {
-    Command::new(resolve_ykman_bin())
+    let Some(bin) = resolve_ykman_bin() else {
+        return false;
+    };
+    Command::new(bin)
         .args([
             "fido",
             "credentials",

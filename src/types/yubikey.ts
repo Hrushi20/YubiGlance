@@ -53,6 +53,7 @@ export interface YubiKeyDevice {
   enabledInterfaces: InterfaceProtocol[];
   otpUsbEnabled: boolean;
   fidoPinSet: boolean;
+  fidoPinError?: string | null;
   fingerprintsEnrolled?: { used: number; max: number };
   capacities: {
     fido2: { used: number; max: number; supported: boolean };

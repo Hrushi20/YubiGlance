@@ -63,6 +63,12 @@ test.describe("Test-Server Real CLI Integration (fake-ykman subprocess)", () => 
     const pinInput = page.getByPlaceholder("FIDO2 PIN");
     await expect(pinInput).toBeVisible();
 
+    // Wrong PIN must show error and stay locked (not look like an empty key)
+    await pinInput.fill("000000");
+    await page.getByRole("button", { name: "Unlock FIDO PIN" }).click();
+    await expect(page.getByRole("alert")).toContainText("Invalid FIDO2 PIN");
+    await expect(pinInput).toBeVisible();
+
     // Enter valid PIN (123456) and unlock
     await pinInput.fill("123456");
     await page.getByRole("button", { name: "Unlock FIDO PIN" }).click();

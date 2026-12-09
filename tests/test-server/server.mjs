@@ -193,10 +193,16 @@ function scanDevice(pin) {
   const fidoInfo = has("FIDO2")
     ? parseFidoInfo(runYkman(["fido", "info"]) || "")
     : { pinSet: false, remaining: null };
-  const passkeys =
-    has("FIDO2") && pin
-      ? parsePasskeys(runYkman(["fido", "credentials", "list", "--pin", pin]) || "")
-      : [];
+  let passkeys = [];
+  let fidoPinError = null;
+  if (has("FIDO2") && pin) {
+    const rawCreds = runYkman(["fido", "credentials", "list", "--pin", pin]);
+    if (rawCreds === null) {
+      fidoPinError = "Invalid FIDO2 PIN";
+    } else {
+      passkeys = parsePasskeys(rawCreds);
+    }
+  }
   const pivSlots = has("PIV") ? parsePiv(runYkman(["piv", "info"]) || "") : [];
   const otpSlots = parseOtp(runYkman(["otp", "info"]) || "");
 
@@ -221,6 +227,7 @@ function scanDevice(pin) {
     enabledInterfaces: info.enabledInterfaces,
     otpUsbEnabled: info.otpUsbEnabled,
     fidoPinSet: fidoInfo.pinSet,
+    fidoPinError,
     capacities: {
       fido2: { used: fidoUsed, max: info.fidoMax, supported: has("FIDO2") },
       oath: { used: oathAccounts.length, max: info.oathMax, supported: has("OATH") },

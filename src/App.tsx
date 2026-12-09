@@ -74,10 +74,18 @@ export default function App() {
     }));
   };
 
-  const handleUnlockFidoPin = async (pin?: string) => {
-    if (!hardwareAdapter || !pin) return;
+  const handleUnlockFidoPin = async (pin?: string): Promise<string | null> => {
+    if (!hardwareAdapter) return null;
+    if (!pin) return "Enter your FIDO2 PIN";
+    const found = await hardwareAdapter.scan(pin);
+    setRealDevice(found);
+    if (!found) return "No YubiKey detected";
+    if (found.fidoPinError) {
+      setFidoPin(undefined);
+      return found.fidoPinError;
+    }
     setFidoPin(pin);
-    await refreshHardware(pin);
+    return null;
   };
 
   const handleLockFidoPin = async () => {
