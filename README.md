@@ -6,13 +6,13 @@
 
 **Your YubiKey at a glance—right from your macOS menu bar.**
 
-[![CI](https://github.com/Hrushi20/yubiglance/actions/workflows/ci.yml/badge.svg)](https://github.com/Hrushi20/yubiglance/actions/workflows/ci.yml)
-[![macOS](https://img.shields.io/badge/macOS-Menu%20Bar-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/Hrushi20/yubiglance)
+[![CI](https://github.com/Hrushi20/YubiGlance/actions/workflows/ci.yml/badge.svg)](https://github.com/Hrushi20/YubiGlance/actions/workflows/ci.yml)
+[![macOS](https://img.shields.io/badge/macOS-Menu%20Bar-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/Hrushi20/YubiGlance)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org)
-[![100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-28CD41?style=flat-square)](https://github.com/Hrushi20/yubiglance#security--reliability)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-007AFF?style=flat-square)](https://github.com/Hrushi20/yubiglance#license--attribution)
-[![GitHub stars](https://img.shields.io/github/stars/Hrushi20/yubiglance?style=flat-square&logo=github&color=181717)](https://github.com/Hrushi20/yubiglance/stargazers)
+[![100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-28CD41?style=flat-square)](https://github.com/Hrushi20/YubiGlance#security--reliability)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-007AFF?style=flat-square)](https://github.com/Hrushi20/YubiGlance#license--attribution)
+[![GitHub stars](https://img.shields.io/github/stars/Hrushi20/YubiGlance?style=flat-square&logo=github&color=181717)](https://github.com/Hrushi20/YubiGlance/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/hrushikeshm?status=1)
 
 </div>
@@ -64,8 +64,8 @@ Download the signed, notarized `.dmg` (Apple Silicon & Intel) with `ykman` bundl
 **Prerequisites:** Node.js 20+, Rust toolchain, and Python 3 (for bundling `ykman`).
 
 ```bash
-git clone https://github.com/Hrushi20/yubiglance.git
-cd yubiglance
+git clone https://github.com/Hrushi20/YubiGlance.git
+cd YubiGlance
 npm install
 
 # Run in browser with Multi-Model Simulator (no YubiKey required)
