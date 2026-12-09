@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KeyRound, Shield, Wifi } from "lucide-react";
 import { MOCK_KEYS, SIMULATOR_PRESETS } from "./data/mockKeys";
 import {
@@ -38,56 +38,83 @@ export default function App() {
     },
   );
   const [realDevice, setRealDevice] = useState<YubiKeyDevice | null>(null);
+  const scanInFlightRef = useRef(false);
 
-  const recordRealSnapshot = useCallback((dev: YubiKeyDevice) => {
-    // Strip transient TOTP codes before persisting offline inventory metadata
-    const sanitized: YubiKeyDevice = {
-      ...dev,
-      oathAccounts: dev.oathAccounts.map((a) => ({ ...a, code: "" })),
-    };
-    setRealVault((prev) => {
-      const next = { ...prev, [dev.serial]: sanitized };
-      try {
-        window.localStorage.setItem("yk_offline_vault_v1", JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-      return next;
-    });
-  }, []);
+  const recordRealSnapshot = useCallback(
+    (dev: YubiKeyDevice, authoritativePasskeys = false) => {
+      // Strip transient TOTP codes before persisting offline inventory metadata.
+      // Preserve previously recorded passkeys unless this was a PIN-authenticated scan.
+      setRealVault((prev) => {
+        const existing = prev[dev.serial];
+        const sanitized: YubiKeyDevice = {
+          ...dev,
+          oathAccounts: dev.oathAccounts.map((a) => ({ ...a, code: "" })),
+          passkeys: authoritativePasskeys
+            ? dev.passkeys
+            : (existing?.passkeys ?? dev.passkeys),
+        };
+        const next = { ...prev, [dev.serial]: sanitized };
+        try {
+          window.localStorage.setItem("yk_offline_vault_v1", JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
-  // Background poll NEVER submits a FIDO PIN — prevents burning PIN retries on key swap
+  // Background poll NEVER submits a FIDO PIN and never overlaps with an in-flight scan
   const pollHardware = useCallback(async () => {
-    if (!hardwareAdapter) return;
-    const found = await hardwareAdapter.scan();
-    if (!found) {
-      setPinSession(null);
-      setRealDevice(null);
-      return;
+    if (!hardwareAdapter || scanInFlightRef.current) return;
+    scanInFlightRef.current = true;
+    try {
+      const found = await hardwareAdapter.scan();
+      if (!found) {
+        setPinSession(null);
+        setRealDevice(null);
+        return;
+      }
+      setPinSession((prev) =>
+        prev && prev.serial === found.serial ? prev : null,
+      );
+      setRealDevice((prev) => {
+        // Preserve unlocked passkeys only while the exact same serial stays connected
+        const merged =
+          prev && prev.serial === found.serial && prev.passkeys.length > 0
+            ? { ...found, passkeys: prev.passkeys }
+            : found;
+        recordRealSnapshot(merged);
+        return merged;
+      });
+    } finally {
+      scanInFlightRef.current = false;
     }
-    setPinSession((prev) =>
-      prev && prev.serial === found.serial ? prev : null,
-    );
-    setRealDevice((prev) => {
-      // Preserve unlocked passkeys only while the exact same serial stays connected
-      const merged =
-        prev && prev.serial === found.serial && prev.passkeys.length > 0
-          ? { ...found, passkeys: prev.passkeys }
-          : found;
-      recordRealSnapshot(merged);
-      return merged;
-    });
   }, [hardwareAdapter, recordRealSnapshot]);
 
+  // Sequential polling: schedules the next scan 3s AFTER the current one finishes
   useEffect(() => {
     if (!hardwareAdapter) return;
-    pollHardware();
-    const id = setInterval(pollHardware, 3000);
-    return () => clearInterval(id);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const loop = async () => {
+      await pollHardware();
+      if (!cancelled) {
+        timer = setTimeout(loop, 3000);
+      }
+    };
+    loop();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [hardwareAdapter, pollHardware]);
 
   const activeDevice: YubiKeyDevice | null = hardwareAdapter
@@ -148,11 +175,11 @@ export default function App() {
       return "Key changed — please unlock again";
     }
     setRealDevice(found);
-    recordRealSnapshot(found);
     if (found.fidoPinError) {
       setPinSession(null);
       return found.fidoPinError;
     }
+    recordRealSnapshot(found, true);
     setPinSession({ serial: found.serial, pin });
     return null;
   };
@@ -192,6 +219,7 @@ export default function App() {
         );
         if (updated && updated.serial === pinSession.serial) {
           setRealDevice(updated);
+          recordRealSnapshot(updated, true);
         }
       }
       return;

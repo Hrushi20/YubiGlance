@@ -64,10 +64,11 @@ export function TraysSection({
     setTouchCodes({});
   }, [epochStep, device?.id]);
 
-  // Clear pending delete confirmation when key changes or tray collapses
+  // Clear pending delete confirmation & PIN input when key, lock state, or tray changes
   useEffect(() => {
     setConfirmDeleteId(null);
-  }, [device?.id, openTray]);
+    setPinInput("");
+  }, [device?.serial, pinUnlocked, openTray]);
 
   const missingCount = backupDiff
     ? backupDiff.missingPasskeys.length + backupDiff.missingOath.length
@@ -265,7 +266,9 @@ export function TraysSection({
                       onChange={(e) => setPinInput(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && pinInput) {
-                          onUnlockPin(pinInput);
+                          const pin = pinInput;
+                          setPinInput("");
+                          onUnlockPin(pin);
                         }
                       }}
                       placeholder="FIDO2 PIN"
@@ -275,7 +278,11 @@ export function TraysSection({
                   )}
                   <button
                     type="button"
-                    onClick={() => onUnlockPin(pinInput || undefined)}
+                    onClick={() => {
+                      const pin = pinInput;
+                      setPinInput("");
+                      onUnlockPin(pin || undefined);
+                    }}
                     className="rounded-lg px-3 py-1 text-[11px] font-medium text-white cursor-pointer"
                     style={{ background: "var(--mac-accent)" }}
                   >

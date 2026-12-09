@@ -1,21 +1,23 @@
 <div align="center">
 
-# YubiKey Visualizer
+<img src="public/icon.png" alt="YubiGlance Icon" width="84" height="84" />
 
-**Make your YubiKey effortless to use—right from your macOS menu bar.**
+# YubiGlance
 
-[![CI](https://github.com/Hrushi20/yubi-key/actions/workflows/ci.yml/badge.svg)](https://github.com/Hrushi20/yubi-key/actions/workflows/ci.yml)
-[![macOS](https://img.shields.io/badge/macOS-Menu%20Bar-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/Hrushi20/yubi-key)
+**Your YubiKey at a glance—right from your macOS menu bar.**
+
+[![CI](https://github.com/Hrushi20/yubiglance/actions/workflows/ci.yml/badge.svg)](https://github.com/Hrushi20/yubiglance/actions/workflows/ci.yml)
+[![macOS](https://img.shields.io/badge/macOS-Menu%20Bar-000000?style=flat-square&logo=apple&logoColor=white)](https://github.com/Hrushi20/yubiglance)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org)
-[![100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-28CD41?style=flat-square)](https://github.com/Hrushi20/yubi-key#security--reliability)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-007AFF?style=flat-square)](https://github.com/Hrushi20/yubi-key#license--attribution)
-[![GitHub stars](https://img.shields.io/github/stars/Hrushi20/yubi-key?style=flat-square&logo=github&color=181717)](https://github.com/Hrushi20/yubi-key/stargazers)
+[![100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-28CD41?style=flat-square)](https://github.com/Hrushi20/yubiglance#security--reliability)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-007AFF?style=flat-square)](https://github.com/Hrushi20/yubiglance#license--attribution)
+[![GitHub stars](https://img.shields.io/github/stars/Hrushi20/yubiglance?style=flat-square&logo=github&color=181717)](https://github.com/Hrushi20/yubiglance/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/hrushikeshm?status=1)
 
 </div>
 
-YubiKeys are the gold standard for hardware security, but managing them shouldn't require memorizing terminal commands or opening heavy desktop apps. **YubiKey Visualizer** is a lightweight, open-source macOS menu bar utility built with **Tauri v2** and native **`window-vibrancy`** that lets you see what's on your key, copy 2FA codes, guard against accidental touches, and keep your backup keys in sync in one click.
+YubiKeys are the gold standard for hardware security, but managing them shouldn't require memorizing terminal commands or opening heavy desktop apps. **YubiGlance** is a lightweight, open-source macOS menu bar utility built with **Tauri v2** and native **`window-vibrancy`** that lets you see what's on your key, copy 2FA codes, guard against accidental touches, and keep your backup keys in sync in one click.
 
 ---
 
@@ -62,8 +64,8 @@ Download the signed, notarized `.dmg` (Apple Silicon & Intel) with `ykman` bundl
 **Prerequisites:** Node.js 20+, Rust toolchain, and Python 3 (for bundling `ykman`).
 
 ```bash
-git clone https://github.com/Hrushi20/yubi-key.git
-cd yubi-key
+git clone https://github.com/Hrushi20/yubiglance.git
+cd yubiglance
 npm install
 
 # Run in browser with Multi-Model Simulator (no YubiKey required)
@@ -117,6 +119,6 @@ Contributions, bug reports, and real `ykman` output samples from different YubiK
 
 ## Support
 
-If YubiKey Visualizer makes your day easier, you can support ongoing development:
+If YubiGlance makes your day easier, you can support ongoing development:
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/hrushikeshm?status=1)
