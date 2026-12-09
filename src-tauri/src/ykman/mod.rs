@@ -103,12 +103,15 @@ pub fn scan_connected_device(
 
     // Inventory scan lists OATH account labels only — live 6-digit codes are
     // fetched strictly on demand via `fetch_oath_codes()` when 2FA tray is open.
-    let oath_accounts = if supports_oath {
-        run_ykman(&["oath", "accounts", "list"])
-            .map(|o| parse_oath_list(&o))
-            .unwrap_or_default()
+    // If `oath accounts list` fails (e.g. OATH password-protected), surface
+    // `oath_password_required = true` instead of silently showing 0 accounts.
+    let (oath_accounts, oath_password_required) = if supports_oath {
+        match run_ykman(&["oath", "accounts", "list"]) {
+            Some(o) => (parse_oath_list(&o), false),
+            None => (Vec::new(), true),
+        }
     } else {
-        Vec::new()
+        (Vec::new(), false)
     };
 
     let (fido_pin_set, fido_remaining) = if supports_fido {
@@ -127,7 +130,10 @@ pub fn scan_connected_device(
 
     let (passkeys, fido_pin_error) = match (supports_fido, fido_pin, serial_matches) {
         (true, Some(pin), true) if !pin.is_empty() => {
-            match run_ykman_with_stdin(&["fido", "credentials", "list", "--pin-stdin"], pin) {
+            match run_ykman_with_stdin(
+                &["fido", "credentials", "list", "--csv", "--pin-stdin"],
+                pin,
+            ) {
                 Some(out) => (parse_fido_credentials(&out), None),
                 None => (Vec::new(), Some("Invalid FIDO2 PIN".to_string())),
             }
@@ -185,6 +191,7 @@ pub fn scan_connected_device(
         otp_usb_enabled: info.otp_usb_enabled,
         fido_pin_set,
         fido_pin_error,
+        oath_password_required,
         capacities: DeviceCapacities {
             fido2: CapacityStat {
                 used: fido_used,

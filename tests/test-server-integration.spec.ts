@@ -161,6 +161,17 @@ test.describe("Test-Server Real CLI Integration (fake-ykman subprocess)", () => 
     expect(wrongSerialJson.device.passkeys).toEqual([]);
     expect(wrongSerialJson.device.fidoPinError).toBeNull();
 
+    // 5. Matching serial parses `--csv` named columns into exact id, rpId, userName fields
+    const unlockedScan = await request.post(`${TEST_SERVER}/api/scan`, {
+      data: { fidoPin: "123456", expectedSerial: "28491042" },
+    });
+    const unlockedJson = await unlockedScan.json();
+    expect(unlockedJson.device.passkeys[0]).toEqual({
+      id: "cred_gh_01",
+      rpId: "github.com",
+      userName: "indiebuilder",
+    });
+
     const wrongSerialDel = await request.post(
       `${TEST_SERVER}/api/delete-passkey`,
       {

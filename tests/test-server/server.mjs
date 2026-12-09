@@ -100,11 +100,14 @@ function parseOath(output) {
   output.split("\n").forEach((line, idx) => {
     const t = line.trim();
     if (!t) return;
-    const requiresTouch = t.endsWith("[Touch Credential]");
+    const touchMarker = ["[Requires Touch]", "[Touch Credential]"].find((m) =>
+      t.endsWith(m),
+    );
+    const requiresTouch = Boolean(touchMarker);
     let label = t;
     let code = "000000";
-    if (requiresTouch) {
-      label = t.replace("[Touch Credential]", "").trim();
+    if (touchMarker) {
+      label = t.slice(0, -touchMarker.length).trim();
     } else {
       const m = t.match(/^(.*?)\s+(\d{6,8})$/);
       if (!m) return;
@@ -129,7 +132,9 @@ function parseFidoInfo(output) {
   let remaining = null;
   for (const line of output.split("\n")) {
     const l = line.trim().toLowerCase();
-    if (l.startsWith("pin:")) pinSet = l.includes("set") && !l.includes("not set");
+    if (l.startsWith("pin is ") || l.startsWith("pin:") || l.startsWith("fido pin:")) {
+      pinSet = l.includes("set") && !l.includes("not set");
+    }
     if (l.includes("remaining") && l.includes("credential")) {
       const m = l.match(/(\d+)/);
       if (m) remaining = Number(m[1]);
@@ -138,15 +143,52 @@ function parseFidoInfo(output) {
   return { pinSet, remaining };
 }
 
+function splitCsvLine(line) {
+  const cols = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cols.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur);
+  return cols;
+}
+
 function parsePasskeys(output) {
-  return output
+  const lines = output
     .split("\n")
     .map((l) => l.trim())
-    .filter(Boolean)
-    .map((line, idx) => {
-      const [rpId, userName = "", id = `pk-${idx + 1}`] = line.split(/\s+/);
-      return { id, rpId, userName };
-    });
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+  const headers = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+  const idIdx = headers.indexOf("credential_id");
+  const rpIdx = headers.indexOf("rp_id");
+  const userIdx = headers.indexOf("user_name");
+  if (idIdx < 0 || rpIdx < 0 || userIdx < 0) return [];
+
+  return lines
+    .slice(1)
+    .map((line) => {
+      const cols = splitCsvLine(line);
+      const id = (cols[idIdx] || "").trim();
+      const rpId = (cols[rpIdx] || "").trim();
+      const userName = (cols[userIdx] || "").trim();
+      return id && rpId ? { id, rpId, userName } : null;
+    })
+    .filter(Boolean);
 }
 
 function parsePiv(output) {
@@ -156,19 +198,32 @@ function parsePiv(output) {
     const t = line.trim();
     if (t.startsWith("Slot ")) {
       if (cur) slots.push(cur);
-      const [slotCode, label = ""] = t.slice(5).split(":");
-      cur = {
-        slot: slotCode.trim().toLowerCase(),
-        label: label.trim(),
-        subject: "",
-        algorithm: "ECCP256",
-        expiresAt: "",
-        daysUntilExpiry: 14,
-      };
+      const rest = t.slice(5);
+      const slotCode = rest.split(/[\s:]/)[0].toLowerCase();
+      if (["9a", "9c", "9d", "9e"].includes(slotCode)) {
+        cur = {
+          slot: slotCode,
+          label: rest.slice(slotCode.length).replace(/[():]/g, "").trim(),
+          subject: "",
+          algorithm: "ECCP256",
+          expiresAt: "",
+          daysUntilExpiry: 14,
+        };
+      } else {
+        cur = null;
+      }
     } else if (cur) {
-      if (t.startsWith("Algorithm:")) cur.algorithm = t.slice(10).trim();
+      if (t.startsWith("Private key type:")) cur.algorithm = t.slice(17).trim();
+      else if (t.startsWith("Public key type:")) cur.algorithm = t.slice(16).trim();
+      else if (t.startsWith("Algorithm:")) cur.algorithm = t.slice(10).trim();
       if (t.startsWith("Subject DN:")) cur.subject = t.slice(11).trim();
-      if (t.startsWith("Not after:")) cur.expiresAt = t.slice(10).trim();
+      if (t.startsWith("Not after:")) {
+        cur.expiresAt = t.slice(10).trim();
+        const ms = Date.parse(cur.expiresAt);
+        if (!Number.isNaN(ms)) {
+          cur.daysUntilExpiry = Math.round((ms - Date.now()) / 86400000);
+        }
+      }
     }
   }
   if (cur) slots.push(cur);
@@ -207,10 +262,16 @@ function scanDevice(pin, expectedSerial) {
   if (!info) return null;
 
   const has = (p) => info.enabledInterfaces.includes(p);
-  // Scan lists OATH account labels only — live 6-digit codes are fetched on demand via /api/oath-codes
-  const oathAccounts = has("OATH")
-    ? parseOathList(runYkman(["oath", "accounts", "list"]) || "")
-    : [];
+  let oathAccounts = [];
+  let oathPasswordRequired = false;
+  if (has("OATH")) {
+    const rawOath = runYkman(["oath", "accounts", "list"]);
+    if (rawOath === null) {
+      oathPasswordRequired = true;
+    } else {
+      oathAccounts = parseOathList(rawOath);
+    }
+  }
   const fidoInfo = has("FIDO2")
     ? parseFidoInfo(runYkman(["fido", "info"]) || "")
     : { pinSet: false, remaining: null };
@@ -219,8 +280,8 @@ function scanDevice(pin, expectedSerial) {
   if (has("FIDO2") && pin && expectedSerial && expectedSerial === info.serial) {
     const rawCreds =
       MODE === "real"
-        ? runYkman(["fido", "credentials", "list", "--pin", pin])
-        : runYkman(["fido", "credentials", "list", "--pin-stdin"], pin);
+        ? runYkman(["fido", "credentials", "list", "--csv", "--pin", pin])
+        : runYkman(["fido", "credentials", "list", "--csv", "--pin-stdin"], pin);
     if (rawCreds === null) {
       fidoPinError = "Invalid FIDO2 PIN";
     } else {
@@ -252,6 +313,7 @@ function scanDevice(pin, expectedSerial) {
     otpUsbEnabled: info.otpUsbEnabled,
     fidoPinSet: fidoInfo.pinSet,
     fidoPinError,
+    oathPasswordRequired,
     capacities: {
       fido2: { used: fidoUsed, max: info.fidoMax, supported: has("FIDO2") },
       oath: { used: oathAccounts.length, max: info.oathMax, supported: has("OATH") },

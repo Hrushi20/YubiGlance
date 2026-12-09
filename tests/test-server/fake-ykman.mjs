@@ -77,7 +77,7 @@ if (args[0] === "oath" && args[1] === "accounts" && args[2] === "code") {
   for (const acc of state.oathAccounts) {
     if (filter && acc.label !== filter) continue;
     if (acc.touch && !filter) {
-      console.log(`${acc.label}      [Touch Credential]`);
+      console.log(`${acc.label}      [Requires Touch]`);
     } else {
       console.log(`${acc.label}      ${acc.code}`);
     }
@@ -87,7 +87,7 @@ if (args[0] === "oath" && args[1] === "accounts" && args[2] === "code") {
 
 if (args[0] === "fido" && args[1] === "info") {
   const remaining = Math.max(0, state.fidoMax - state.passkeys.length);
-  console.log("PIN: Set (8 retries remaining)");
+  console.log("PIN is set, with 8 tries left.");
   console.log(`Remaining discoverable credentials: ${remaining}`);
   process.exit(0);
 }
@@ -106,8 +106,15 @@ if (args[0] === "fido" && args[1] === "credentials" && args[2] === "list") {
     console.error("Error: Invalid PIN");
     process.exit(1);
   }
-  for (const pk of state.passkeys) {
-    console.log(`${pk.rpId}  ${pk.user}  ${pk.id}`);
+  if (args.includes("--csv")) {
+    console.log("credential_id,rp_id,user_name,user_display_name,user_id");
+    for (const pk of state.passkeys) {
+      console.log(`${pk.id},${pk.rpId},${pk.user},${pk.user},0102`);
+    }
+  } else {
+    for (const pk of state.passkeys) {
+      console.log(`${pk.id}  ${pk.rpId}  ${pk.user}`);
+    }
   }
   process.exit(0);
 }
@@ -125,10 +132,11 @@ if (args[0] === "fido" && args[1] === "credentials" && args[2] === "delete") {
 }
 
 if (args[0] === "piv" && args[1] === "info") {
-  console.log("Slot 9a: PIV Authentication");
-  console.log("  Algorithm: ECCP256");
+  console.log("Slot 9A (AUTHENTICATION):");
+  console.log("  Private key type: ECCP256");
+  console.log("  Public key type: ECCP256");
   console.log("  Subject DN: CN=MacBook-Pro-SSH");
-  console.log("  Not after: 2026-12-23");
+  console.log("  Not after: 2026-12-23T00:00:00+00:00");
   process.exit(0);
 }
 

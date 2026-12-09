@@ -103,17 +103,41 @@ export function TraysSection({
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[10.5px] tabular-nums text-[var(--mac-text-3)]">
-                {secondsLeft}s
-              </span>
-              <span className="rounded-full bg-[var(--mac-seg-bg)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--mac-text-2)]">
-                {device.oathAccounts.length}
-              </span>
+              {device.oathPasswordRequired ? (
+                <span
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    background: "var(--mac-orange-soft)",
+                    color: "var(--mac-orange-text)",
+                  }}
+                >
+                  Locked
+                </span>
+              ) : (
+                <>
+                  <span className="font-mono text-[10.5px] tabular-nums text-[var(--mac-text-3)]">
+                    {secondsLeft}s
+                  </span>
+                  <span className="rounded-full bg-[var(--mac-seg-bg)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--mac-text-2)]">
+                    {device.oathAccounts.length}
+                  </span>
+                </>
+              )}
             </div>
           </button>
 
           {openTray === "codes" && (
             <div className="border-t border-[var(--mac-separator)] px-2 pb-2 pt-1.5">
+              {device.oathPasswordRequired ? (
+                <p className="px-2 py-3 text-center text-[11px] text-[var(--mac-text-2)]">
+                  OATH password protected. Run{" "}
+                  <code className="font-mono text-[10.5px]">
+                    ykman oath access remember
+                  </code>{" "}
+                  to unlock.
+                </p>
+              ) : (
+                <>
               <div className="relative mb-1.5">
                 <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--mac-text-3)]" />
                 <input
@@ -195,6 +219,8 @@ export function TraysSection({
                   );
                 })}
               </div>
+                </>
+              )}
             </div>
           )}
         </div>

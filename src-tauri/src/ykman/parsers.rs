@@ -2,9 +2,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::types::{FidoPasskey, OathAccount, OtpSlotInfo, ParsedInfo, PivSlot};
 
-/// Computes whole days from today (UTC) until a `YYYY-MM-DD` date string.
+/// Computes whole days from today (UTC) until a `YYYY-MM-DD` or ISO-8601 `YYYY-MM-DDTHH:MM:SS...` date string.
 fn days_until_iso_date(date_str: &str) -> i64 {
-    let date_part = date_str.split_whitespace().next().unwrap_or(date_str);
+    let date_part = date_str
+        .split(|c| c == ' ' || c == 'T')
+        .next()
+        .unwrap_or(date_str);
     let mut parts = date_part.split('-');
     let (Some(y), Some(m), Some(d)) = (
         parts.next().and_then(|s| s.parse::<i64>().ok()),
@@ -73,6 +76,30 @@ pub fn parse_ykman_info(output: &str) -> Option<ParsedInfo> {
             || trimmed.starts_with("Enabled NFC interfaces:")
         {
             has_nfc = true;
+        } else {
+            // ykman v5 `Applications` table rows: e.g. `FIDO2   Enabled   Enabled`
+            let cols: Vec<&str> = trimmed.split_whitespace().collect();
+            if cols.len() >= 2 && cols[1].eq_ignore_ascii_case("enabled") {
+                let app_name = match cols[0] {
+                    "OTP" => {
+                        otp_usb_enabled = true;
+                        Some("OTP")
+                    }
+                    "FIDO2" => Some("FIDO2"),
+                    "OATH" => Some("OATH"),
+                    "PIV" => Some("PIV"),
+                    "OpenPGP" => Some("OpenPGP"),
+                    _ => None,
+                };
+                if let Some(name) = app_name {
+                    if !enabled_interfaces.iter().any(|p| p == name) {
+                        enabled_interfaces.push(name.to_string());
+                    }
+                }
+                if cols.get(2).is_some_and(|c| c.eq_ignore_ascii_case("enabled")) {
+                    has_nfc = true;
+                }
+            }
         }
     }
 
@@ -159,9 +186,12 @@ pub fn parse_oath_codes(output: &str) -> Vec<OathAccount> {
                 return None;
             }
 
-            let requires_touch = trimmed.ends_with("[Touch Credential]");
-            let (label_part, code) = if requires_touch {
-                let lbl = trimmed.strip_suffix("[Touch Credential]")?.trim();
+            let touch_suffix = ["[Requires Touch]", "[Touch Credential]"]
+                .into_iter()
+                .find(|s| trimmed.ends_with(s));
+            let requires_touch = touch_suffix.is_some();
+            let (label_part, code) = if let Some(suffix) = touch_suffix {
+                let lbl = trimmed.strip_suffix(suffix)?.trim();
                 (lbl, "000000".to_string())
             } else {
                 let mut parts = trimmed.rsplitn(2, char::is_whitespace);
@@ -191,13 +221,17 @@ pub fn parse_oath_codes(output: &str) -> Vec<OathAccount> {
 }
 
 /// Parse `ykman fido info` for PIN status and remaining discoverable slots.
+/// Supports both `PIN is set, with 8 tries left.` (ykman v5) and `PIN: Set`.
 pub fn parse_fido_info(output: &str) -> (bool, Option<u32>) {
     let mut pin_set = false;
     let mut remaining = None;
 
     for line in output.lines() {
         let lower = line.trim().to_lowercase();
-        if lower.starts_with("pin:") || lower.starts_with("fido pin:") {
+        if lower.starts_with("pin is ")
+            || lower.starts_with("pin:")
+            || lower.starts_with("fido pin:")
+        {
             pin_set = lower.contains("set") && !lower.contains("not set");
         } else if lower.contains("remaining") && lower.contains("credential") {
             remaining = lower
@@ -209,27 +243,67 @@ pub fn parse_fido_info(output: &str) -> (bool, Option<u32>) {
     (pin_set, remaining)
 }
 
-/// Parse `ykman fido credentials list --pin <PIN>` stdout.
-pub fn parse_fido_credentials(output: &str) -> Vec<FidoPasskey> {
-    output
-        .lines()
-        .enumerate()
-        .filter_map(|(idx, line)| {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with("Credential ID") {
-                return None;
+/// Minimal RFC 4180 CSV line splitter supporting quoted fields and `""` escapes.
+fn split_csv_line(line: &str) -> Vec<String> {
+    let mut cols = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    let mut chars = line.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {
+                if in_quotes && chars.peek() == Some(&'"') {
+                    chars.next();
+                    cur.push('"');
+                } else {
+                    in_quotes = !in_quotes;
+                }
             }
-            let cols: Vec<&str> = trimmed.split_whitespace().collect();
-            if cols.len() < 2 {
+            ',' if !in_quotes => {
+                cols.push(std::mem::take(&mut cur));
+            }
+            _ => cur.push(ch),
+        }
+    }
+    cols.push(cur);
+    cols
+}
+
+/// Parse `ykman fido credentials list --csv` stdout using its named header columns
+/// (`credential_id,rp_id,user_name,user_display_name,user_id`).
+pub fn parse_fido_credentials(output: &str) -> Vec<FidoPasskey> {
+    let mut lines = output.lines().map(str::trim).filter(|l| !l.is_empty());
+    let Some(header_line) = lines.next() else {
+        return Vec::new();
+    };
+
+    let headers: Vec<String> = split_csv_line(header_line)
+        .into_iter()
+        .map(|h| h.trim().to_lowercase())
+        .collect();
+
+    let id_idx = headers.iter().position(|h| h == "credential_id");
+    let rp_idx = headers.iter().position(|h| h == "rp_id");
+    let user_idx = headers.iter().position(|h| h == "user_name");
+
+    let (Some(id_i), Some(rp_i), Some(user_i)) = (id_idx, rp_idx, user_idx) else {
+        return Vec::new();
+    };
+
+    lines
+        .filter_map(|line| {
+            let cols = split_csv_line(line);
+            let id = cols.get(id_i)?.trim().to_string();
+            let rp_id = cols.get(rp_i)?.trim().to_string();
+            let user_name = cols.get(user_i).map(|s| s.trim().to_string()).unwrap_or_default();
+            if id.is_empty() || rp_id.is_empty() {
                 return None;
             }
             Some(FidoPasskey {
-                id: cols
-                    .get(2)
-                    .map(|s| (*s).to_string())
-                    .unwrap_or_else(|| format!("pk-{}", idx + 1)),
-                rp_id: cols[0].to_string(),
-                user_name: cols[1].to_string(),
+                id,
+                rp_id,
+                user_name,
             })
         })
         .collect()
@@ -259,6 +333,7 @@ pub fn parse_otp_info(output: &str) -> Vec<OtpSlotInfo> {
 }
 
 /// Parse `ykman piv info` stdout for slots `9a`, `9c`, `9d`, `9e`.
+/// Handles both `Slot 9A (AUTHENTICATION):` (ykman v5) and `Slot 9a: PIV Authentication`.
 pub fn parse_piv_info(output: &str) -> Vec<PivSlot> {
     let mut slots = Vec::new();
     let mut current: Option<PivSlot> = None;
@@ -269,21 +344,33 @@ pub fn parse_piv_info(output: &str) -> Vec<PivSlot> {
             if let Some(slot) = current.take() {
                 slots.push(slot);
             }
-            if let Some((code, lbl)) = rest.split_once(':') {
-                let code_lower = code.trim().to_lowercase();
-                if matches!(code_lower.as_str(), "9a" | "9c" | "9d" | "9e") {
-                    current = Some(PivSlot {
-                        slot: code_lower,
-                        label: lbl.trim().to_string(),
-                        subject: String::new(),
-                        algorithm: "ECCP256".to_string(),
-                        expires_at: String::new(),
-                        days_until_expiry: 90,
-                    });
-                }
+            let code_token = rest
+                .split(|c: char| c.is_whitespace() || c == ':')
+                .next()
+                .unwrap_or("")
+                .to_lowercase();
+            if matches!(code_token.as_str(), "9a" | "9c" | "9d" | "9e") {
+                let label = rest
+                    .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
+                    .trim()
+                    .trim_matches(|c| c == '(' || c == ')' || c == ':')
+                    .trim()
+                    .to_string();
+                current = Some(PivSlot {
+                    slot: code_token,
+                    label,
+                    subject: String::new(),
+                    algorithm: "ECCP256".to_string(),
+                    expires_at: String::new(),
+                    days_until_expiry: 0,
+                });
             }
         } else if let Some(slot) = current.as_mut() {
-            if let Some(v) = trimmed.strip_prefix("Algorithm:") {
+            if let Some(v) = trimmed
+                .strip_prefix("Private key type:")
+                .or_else(|| trimmed.strip_prefix("Public key type:"))
+                .or_else(|| trimmed.strip_prefix("Algorithm:"))
+            {
                 slot.algorithm = v.trim().to_string();
             } else if let Some(v) = trimmed.strip_prefix("Subject DN:") {
                 slot.subject = v.trim().to_string();
@@ -343,7 +430,7 @@ Enabled USB interfaces: OTP, FIDO, CCID
     fn parses_oath_codes_and_touch_credentials() {
         let sample = "\
 GitHub:dev@acme.io       482910
-AWS Root:prod-admin      [Touch Credential]
+AWS Root:prod-admin      [Requires Touch]
 Cloudflare:ops@acme.io   195847
 ";
         let accounts = parse_oath_codes(sample);
@@ -356,16 +443,23 @@ Cloudflare:ops@acme.io   195847
 
     #[test]
     fn parses_fido_info_and_credentials() {
-        let info = "PIN: Set (8 retries remaining)\nRemaining discoverable credentials: 86\n";
+        let info = "PIN is set, with 8 tries left.\nRemaining discoverable credentials: 86\n";
         let (pin_set, remaining) = parse_fido_info(info);
         assert!(pin_set);
         assert_eq!(remaining, Some(86));
 
-        let creds = "github.com indiebuilder cred_abc123\nstripe.com founder@acme.io cred_xyz789\n";
+        let creds = "\
+credential_id,rp_id,user_name,user_display_name,user_id
+cred_abc123,github.com,indiebuilder,Indie Builder,0102
+cred_xyz789,stripe.com,founder@acme.io,\"Founder, Inc\",0304
+";
         let list = parse_fido_credentials(creds);
         assert_eq!(list.len(), 2);
+        assert_eq!(list[0].id, "cred_abc123");
         assert_eq!(list[0].rp_id, "github.com");
+        assert_eq!(list[0].user_name, "indiebuilder");
         assert_eq!(list[1].id, "cred_xyz789");
+        assert_eq!(list[1].rp_id, "stripe.com");
     }
 
     #[test]
@@ -375,9 +469,10 @@ Cloudflare:ops@acme.io   195847
         assert!(slots[0].configured);
         assert!(!slots[1].configured);
 
-        let piv = "Slot 9a: PIV Authentication\n  Algorithm: ECCP256\n  Subject DN: CN=SSH\n  Not after: 2026-12-23\n";
+        let piv = "Slot 9A (AUTHENTICATION):\n  Private key type: ECCP256\n  Subject DN: CN=SSH\n  Not after: 2027-01-01T00:00:00+00:00\n";
         let piv_slots = parse_piv_info(piv);
         assert_eq!(piv_slots.len(), 1);
         assert_eq!(piv_slots[0].slot, "9a");
+        assert_eq!(piv_slots[0].algorithm, "ECCP256");
     }
 }
