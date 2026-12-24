@@ -263,13 +263,13 @@ export function TraysSection({
                 <Wifi className="h-3 w-3 text-[var(--mac-text-3)]" />
               )}
               <span className="rounded-full bg-[var(--mac-seg-bg)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--mac-text-2)]">
-                {device.passkeys.length}
+                {device.passkeys.length + device.pivSlots.length}
               </span>
             </div>
           </button>
 
           {openTray === "passkeys" && (
-            <div className="mac-scroll max-h-[144px] border-t border-[var(--mac-separator)] px-2 py-1.5 overflow-y-auto">
+            <div className="mac-scroll max-h-[144px] border-t border-[var(--mac-separator)] px-2 py-1.5 overflow-y-auto space-y-1.5">
               {!pinUnlocked ? (
                 <div className="flex flex-col items-center gap-2 py-2.5">
                   {!isSimulator && (
@@ -357,6 +357,11 @@ export function TraysSection({
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {device.pivSlots.length > 0 && (
+                <div className="space-y-0.5 border-t border-[var(--mac-separator)] pt-1">
                   {device.pivSlots.map((slot) => (
                     <div
                       key={slot.slot}
