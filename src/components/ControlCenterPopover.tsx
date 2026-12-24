@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Moon, Sun, Usb } from "lucide-react";
+import { Check, Copy, Moon, Power, Sun, Usb } from "lucide-react";
 import type { BackupDiffResult, OathAccount, YubiKeyDevice } from "../types/yubikey";
 import { copyToClipboard, rotateMockCode } from "../lib/yubikey";
 import { YubiKeyIllustration } from "./YubiKeyIllustration";
@@ -14,7 +14,9 @@ interface Props {
   isSimulator: boolean;
   theme: "light" | "dark";
   onToggleTheme: () => void;
+  onQuit?: () => void;
   onToggleOtpGuard: (otpUsbEnabled: boolean) => void;
+  otpUpdating?: boolean;
   onUnlockFidoPin?: (pin?: string) => Promise<string | null>;
   onLockFidoPin?: () => void;
   onFetchOathCodes?: () => Promise<OathAccount[] | null>;
@@ -29,7 +31,9 @@ export function ControlCenterPopover({
   isSimulator,
   theme,
   onToggleTheme,
+  onQuit,
   onToggleOtpGuard,
+  otpUpdating = false,
   onUnlockFidoPin,
   onLockFidoPin,
   onFetchOathCodes,
@@ -206,18 +210,30 @@ export function ControlCenterPopover({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--mac-text-2)] hover:bg-[var(--mac-row-hover)] hover:text-[var(--mac-text-1)] transition-colors cursor-pointer"
-          title="Appearance"
-        >
-          {theme === "light" ? (
-            <Moon className="h-3.5 w-3.5" />
-          ) : (
-            <Sun className="h-3.5 w-3.5" />
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--mac-text-2)] hover:bg-[var(--mac-row-hover)] hover:text-[var(--mac-text-1)] transition-colors cursor-pointer"
+            title="Appearance"
+          >
+            {theme === "light" ? (
+              <Moon className="h-3.5 w-3.5" />
+            ) : (
+              <Sun className="h-3.5 w-3.5" />
+            )}
+          </button>
+          {onQuit && (
+            <button
+              type="button"
+              onClick={onQuit}
+              className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--mac-text-2)] hover:bg-[var(--mac-red-soft)] hover:text-[var(--mac-red-text)] transition-colors cursor-pointer"
+              title="Quit YubiGlance"
+            >
+              <Power className="h-3.5 w-3.5" />
+            </button>
           )}
-        </button>
+        </div>
       </div>
 
       {/* Hardware Telemetry Strip + 2x2 Action Tiles */}
@@ -316,6 +332,7 @@ export function ControlCenterPopover({
             missingCount={missingCount}
             pinUnlocked={pinUnlocked}
             onToggleOtpGuard={() => onToggleOtpGuard(!device.otpUsbEnabled)}
+            otpUpdating={otpUpdating}
             onCopyQuick={handleCopyQuick}
             onOpenDiff={() => toggleTray("diff")}
             onTogglePin={() => {

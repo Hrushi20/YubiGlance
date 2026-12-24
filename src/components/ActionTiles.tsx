@@ -2,6 +2,7 @@ import {
   Check,
   GitCompareArrows,
   KeyRound,
+  Loader2,
   Lock,
   Shield,
   Unlock,
@@ -17,6 +18,7 @@ interface Props {
   missingCount: number;
   pinUnlocked: boolean;
   onToggleOtpGuard: () => void;
+  otpUpdating?: boolean;
   onCopyQuick: () => void;
   onOpenDiff: () => void;
   onTogglePin: () => void;
@@ -31,6 +33,7 @@ export function ActionTiles({
   missingCount,
   pinUnlocked,
   onToggleOtpGuard,
+  otpUpdating = false,
   onCopyQuick,
   onOpenDiff,
   onTogglePin,
@@ -43,8 +46,8 @@ export function ActionTiles({
       <button
         type="button"
         onClick={onToggleOtpGuard}
-        disabled={device.otpSlots.length === 0}
-        className="mac-group flex items-center gap-2.5 px-2.5 py-2 text-left transition-all hover:bg-[var(--mac-card-hover)] active:scale-[0.98] disabled:opacity-45 cursor-pointer"
+        disabled={device.otpSlots.length === 0 || otpUpdating}
+        className="mac-group flex items-center gap-2.5 px-2.5 py-2 text-left transition-all hover:bg-[var(--mac-card-hover)] active:scale-[0.98] disabled:opacity-60 cursor-pointer"
       >
         <span
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors"
@@ -53,14 +56,26 @@ export function ActionTiles({
             color: guardOn ? "#ffffff" : "var(--mac-text-2)",
           }}
         >
-          <Shield className="h-3.5 w-3.5" />
+          {otpUpdating ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Shield className="h-3.5 w-3.5" />
+          )}
         </span>
         <div className="min-w-0">
           <div className="truncate text-[11.5px] font-semibold text-[var(--mac-text-1)]">
             Touch Guard
           </div>
           <div className="text-[10px] text-[var(--mac-text-2)]">
-            {device.otpSlots.length === 0 ? "N/A" : guardOn ? "On" : "Off"}
+            {device.otpSlots.length === 0
+              ? "N/A"
+              : otpUpdating
+                ? guardOn
+                  ? "Enabling…"
+                  : "Disabling…"
+                : guardOn
+                  ? "On"
+                  : "Off"}
           </div>
         </div>
       </button>
