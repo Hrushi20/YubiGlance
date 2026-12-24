@@ -1,6 +1,7 @@
 mod ykman;
 
 use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
@@ -61,6 +62,26 @@ async fn fetch_oath_touch_code(label: String, expected_serial: String) -> Option
     .flatten()
 }
 
+#[tauri::command]
+fn set_window_theme(window: tauri::WebviewWindow, theme: String) {
+    let parsed = match theme.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    };
+    let _ = window.set_theme(parsed);
+}
+
+#[tauri::command]
+fn hide_popover(window: tauri::WebviewWindow) {
+    let _ = window.hide();
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -69,7 +90,10 @@ pub fn run() {
             toggle_otp_interface,
             delete_passkey,
             fetch_oath_codes,
-            fetch_oath_touch_code
+            fetch_oath_touch_code,
+            set_window_theme,
+            hide_popover,
+            quit_app
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -95,9 +119,28 @@ pub fn run() {
                 });
             }
 
+            let show_item = MenuItem::with_id(app, "show", "Show YubiGlance", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit YubiGlance", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &sep, &quit_item])?;
+
             let _tray = TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("YubiGlance")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
                         button: MouseButton::Left,

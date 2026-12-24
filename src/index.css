@@ -2,29 +2,31 @@
 
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Inter", system-ui, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo,
-    monospace;
+    system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root,
 [data-theme="light"] {
-  --mac-popover-bg: rgba(245, 245, 247, 0.78);
-  --mac-popover-border: rgba(0, 0, 0, 0.12);
-  --mac-popover-inset: rgba(255, 255, 255, 0.75);
-  --mac-card: rgba(255, 255, 255, 0.66);
-  --mac-card-hover: rgba(255, 255, 255, 0.9);
-  --mac-card-border: rgba(0, 0, 0, 0.065);
-  --mac-row-hover: rgba(0, 0, 0, 0.045);
-  --mac-separator: rgba(0, 0, 0, 0.075);
-  --mac-seg-bg: rgba(0, 0, 0, 0.06);
-  --mac-seg-active: rgba(255, 255, 255, 0.95);
+  color-scheme: light;
+  --mac-popover-bg: rgba(246, 246, 248, 0.78);
+  --mac-popover-native-tint: rgba(250, 250, 252, 0.28);
+  --mac-popover-border: rgba(0, 0, 0, 0.14);
+  --mac-popover-inset: rgba(255, 255, 255, 0.85);
+  --mac-card: rgba(255, 255, 255, 0.72);
+  --mac-card-hover: rgba(255, 255, 255, 0.92);
+  --mac-card-border: rgba(0, 0, 0, 0.08);
+  --mac-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.045), inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  --mac-row-hover: rgba(0, 0, 0, 0.05);
+  --mac-separator: rgba(0, 0, 0, 0.08);
+  --mac-seg-bg: rgba(0, 0, 0, 0.07);
+  --mac-seg-active: rgba(255, 255, 255, 0.96);
   --mac-seg-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-  --mac-input-bg: rgba(0, 0, 0, 0.055);
-  --mac-track: rgba(0, 0, 0, 0.085);
+  --mac-input-bg: rgba(0, 0, 0, 0.06);
+  --mac-track: rgba(0, 0, 0, 0.09);
   --mac-text-1: #1d1d1f;
-  --mac-text-2: rgba(29, 29, 31, 0.64);
-  --mac-text-3: rgba(29, 29, 31, 0.42);
+  --mac-text-2: rgba(29, 29, 31, 0.66);
+  --mac-text-3: rgba(29, 29, 31, 0.44);
   --mac-accent: #007aff;
   --mac-accent-soft: rgba(0, 122, 255, 0.12);
   --mac-green: #28cd41;
@@ -41,22 +43,25 @@
 }
 
 [data-theme="dark"] {
-  --mac-popover-bg: rgba(34, 34, 38, 0.76);
-  --mac-popover-border: rgba(255, 255, 255, 0.14);
-  --mac-popover-inset: rgba(255, 255, 255, 0.08);
-  --mac-card: rgba(255, 255, 255, 0.065);
-  --mac-card-hover: rgba(255, 255, 255, 0.1);
-  --mac-card-border: rgba(255, 255, 255, 0.075);
-  --mac-row-hover: rgba(255, 255, 255, 0.065);
-  --mac-separator: rgba(255, 255, 255, 0.09);
-  --mac-seg-bg: rgba(0, 0, 0, 0.28);
+  color-scheme: dark;
+  --mac-popover-bg: rgba(34, 34, 38, 0.78);
+  --mac-popover-native-tint: rgba(28, 28, 32, 0.24);
+  --mac-popover-border: rgba(255, 255, 255, 0.16);
+  --mac-popover-inset: rgba(255, 255, 255, 0.12);
+  --mac-card: rgba(255, 255, 255, 0.075);
+  --mac-card-hover: rgba(255, 255, 255, 0.115);
+  --mac-card-border: rgba(255, 255, 255, 0.09);
+  --mac-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --mac-row-hover: rgba(255, 255, 255, 0.07);
+  --mac-separator: rgba(255, 255, 255, 0.095);
+  --mac-seg-bg: rgba(0, 0, 0, 0.3);
   --mac-seg-active: rgba(255, 255, 255, 0.16);
   --mac-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
-  --mac-input-bg: rgba(0, 0, 0, 0.24);
-  --mac-track: rgba(255, 255, 255, 0.11);
+  --mac-input-bg: rgba(0, 0, 0, 0.26);
+  --mac-track: rgba(255, 255, 255, 0.12);
   --mac-text-1: rgba(255, 255, 255, 0.92);
-  --mac-text-2: rgba(255, 255, 255, 0.58);
-  --mac-text-3: rgba(255, 255, 255, 0.36);
+  --mac-text-2: rgba(255, 255, 255, 0.6);
+  --mac-text-3: rgba(255, 255, 255, 0.38);
   --mac-accent: #0a84ff;
   --mac-accent-soft: rgba(10, 132, 255, 0.18);
   --mac-green: #30d158;
@@ -106,14 +111,19 @@
 
 /* Inside real Tauri window with NSVisualEffectMaterial::Popover, let macOS draw the glass */
 .mac-popover-native {
-  background: transparent;
+  background: var(--mac-popover-native-tint);
+  border: 0.5px solid var(--mac-popover-border);
+  border-radius: 14px;
+  box-shadow: inset 0 0.5px 0 var(--mac-popover-inset);
   color: var(--mac-text-1);
+  overflow: hidden;
 }
 
 .mac-group {
   background: var(--mac-card);
   border: 0.5px solid var(--mac-card-border);
-  border-radius: 11px;
+  border-radius: 12px;
+  box-shadow: var(--mac-card-shadow);
 }
 
 .mac-divider {

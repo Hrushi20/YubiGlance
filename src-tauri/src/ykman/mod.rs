@@ -30,6 +30,10 @@ pub fn resolve_ykman_bin() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let candidates = [
+                dir.join("../Resources/binaries/ykman-bundle/ykman"),
+                dir.join("../Resources/ykman-bundle/ykman"),
+                dir.join("binaries/ykman-bundle/ykman"),
+                dir.join("ykman-bundle/ykman"),
                 dir.join("ykman"),
                 dir.join(target_name),
                 dir.join("../Resources/ykman"),

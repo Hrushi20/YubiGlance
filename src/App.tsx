@@ -3,8 +3,11 @@ import { KeyRound, Shield, Wifi } from "lucide-react";
 import { MOCK_KEYS, SIMULATOR_PRESETS } from "./data/mockKeys";
 import {
   computeBackupDiff,
+  hideNativePopover,
   isTauriRuntime,
+  quitNativeApp,
   resolveHardwareAdapter,
+  setNativeWindowTheme,
 } from "./lib/yubikey";
 import type { YubiKeyDevice } from "./types/yubikey";
 import { ControlCenterPopover } from "./components/ControlCenterPopover";
@@ -14,7 +17,16 @@ export default function App() {
   const hardwareAdapter = useMemo(() => resolveHardwareAdapter(), []);
   const isSimulator = !hardwareAdapter;
 
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    ) {
+      return "dark";
+    }
+    return "light";
+  });
+  const [userOverrodeTheme, setUserOverrodeTheme] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(true);
   const [simulatorKey, setSimulatorKey] = useState<string>("5c-nfc");
   // Bind unlocked FIDO PIN strictly to a single device serial; never sent on background polls
@@ -38,6 +50,8 @@ export default function App() {
     },
   );
   const [realDevice, setRealDevice] = useState<YubiKeyDevice | null>(null);
+  const [otpUpdating, setOtpUpdating] = useState(false);
+  const otpUpdatingRef = useRef(false);
   const scanInFlightRef = useRef(false);
 
   const recordRealSnapshot = useCallback(
@@ -67,7 +81,33 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
+    if (inTauri) {
+      void setNativeWindowTheme(theme);
+    }
+  }, [theme, inTauri]);
+
+  useEffect(() => {
+    if (!inTauri) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void hideNativePopover();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inTauri]);
+
+  useEffect(() => {
+    if (userOverrodeTheme || typeof window === "undefined" || !window.matchMedia) {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = (e: MediaQueryListEvent) => {
+      setTheme(e.matches ? "dark" : "light");
+    };
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, [userOverrodeTheme]);
 
   // Background poll NEVER submits a FIDO PIN and never overlaps with an in-flight scan
   const pollHardware = useCallback(async () => {
@@ -86,8 +126,15 @@ export default function App() {
       setRealDevice((prev) => {
         // Preserve unlocked passkeys only while the exact same serial stays connected
         const merged =
-          prev && prev.serial === found.serial && prev.passkeys.length > 0
-            ? { ...found, passkeys: prev.passkeys }
+          prev && prev.serial === found.serial
+            ? {
+                ...found,
+                passkeys:
+                  prev.passkeys.length > 0 ? prev.passkeys : found.passkeys,
+                otpUsbEnabled: otpUpdatingRef.current
+                  ? prev.otpUsbEnabled
+                  : found.otpUsbEnabled,
+              }
             : found;
         recordRealSnapshot(merged);
         return merged;
@@ -146,11 +193,37 @@ export default function App() {
 
   const handleToggleOtpGuard = async (otpUsbEnabled: boolean) => {
     if (hardwareAdapter && realDevice) {
-      const ok = await hardwareAdapter.toggleOtp(
-        otpUsbEnabled,
-        realDevice.serial,
+      if (otpUpdatingRef.current) return;
+      const targetSerial = realDevice.serial;
+      const previousEnabled = realDevice.otpUsbEnabled;
+      otpUpdatingRef.current = true;
+      setOtpUpdating(true);
+      // Optimistically reflect the toggle immediately so the UI feels responsive
+      setRealDevice((prev) =>
+        prev && prev.serial === targetSerial
+          ? { ...prev, otpUsbEnabled }
+          : prev,
       );
-      if (ok) await pollHardware();
+      try {
+        const ok = await hardwareAdapter.toggleOtp(otpUsbEnabled, targetSerial);
+        if (ok) {
+          setRealDevice((prev) => {
+            if (!prev || prev.serial !== targetSerial) return prev;
+            const next = { ...prev, otpUsbEnabled };
+            recordRealSnapshot(next);
+            return next;
+          });
+        } else {
+          setRealDevice((prev) =>
+            prev && prev.serial === targetSerial
+              ? { ...prev, otpUsbEnabled: previousEnabled }
+              : prev,
+          );
+        }
+      } finally {
+        otpUpdatingRef.current = false;
+        setOtpUpdating(false);
+      }
       return;
     }
     if (!activeDevice) return;
@@ -257,8 +330,13 @@ export default function App() {
         backupDiff={backupDiff}
         isSimulator={isSimulator}
         theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+        onToggleTheme={() => {
+          setUserOverrodeTheme(true);
+          setTheme((t) => (t === "light" ? "dark" : "light"));
+        }}
+        onQuit={inTauri ? () => void quitNativeApp() : undefined}
         onToggleOtpGuard={handleToggleOtpGuard}
+        otpUpdating={otpUpdating}
         onUnlockFidoPin={handleUnlockFidoPin}
         onLockFidoPin={handleLockFidoPin}
         onFetchOathCodes={handleFetchOathCodes}

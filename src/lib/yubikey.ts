@@ -22,6 +22,35 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export async function setNativeWindowTheme(
+  theme: "light" | "dark",
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke("set_window_theme", { theme });
+  } catch {
+    // Ignore outside Tauri runtime
+  }
+}
+
+export async function hideNativePopover(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke("hide_popover");
+  } catch {
+    // Ignore outside Tauri runtime
+  }
+}
+
+export async function quitNativeApp(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke("quit_app");
+  } catch {
+    // Ignore outside Tauri runtime
+  }
+}
+
 export function getTestServerUrl(): string | null {
   if (typeof window === "undefined") return null;
   const param = new URLSearchParams(window.location.search).get("testServer");
