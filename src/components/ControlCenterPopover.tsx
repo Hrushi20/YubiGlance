@@ -173,9 +173,15 @@ export function ControlCenterPopover({
 
   return (
     <div className="flex flex-col gap-2 p-2.5">
-      {/* Compact Header */}
-      <div className="flex items-center justify-between px-1">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Compact Header (draggable in native Tauri window) */}
+      <div
+        data-tauri-drag-region
+        className="flex items-center justify-between px-1 cursor-default"
+      >
+        <div
+          data-tauri-drag-region
+          className="flex items-center gap-2 min-w-0"
+        >
           <span
             className="h-2 w-2 shrink-0 rounded-full"
             style={{
